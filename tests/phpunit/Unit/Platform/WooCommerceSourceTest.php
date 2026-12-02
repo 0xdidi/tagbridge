@@ -416,4 +416,40 @@ final class WooCommerceSourceTest extends TestCase {
 		$this->assertSame( 'Apparel', $props['products'][0]['category'] );
 		$this->assertSame( 50.0, $props['products'][0]['price'] );
 	}
+
+	public function test_refund_cancelled_and_failed_lifecycle_events_respect_idempotency() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_has_consent' )->justReturn( true );
+
+		$order  = $this->make_order( 501, 0, 75.00 );
+		$refund = new class() {
+			public function get_amount() {
+				return 25.00;
+			}
+		};
+
+		Functions\when( 'wc_get_order' )->alias(
+			static function ( $id ) use ( $order, $refund ) {
+				return 901 === (int) $id ? $refund : $order;
+			}
+		);
+
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_refunded( 501, 901 );
+		$source->on_order_refunded( 501, 901 );
+		$source->on_order_cancelled( 501, $order );
+		$source->on_order_cancelled( 501, $order );
+		$source->on_payment_failed( 501, $order );
+
+		$this->assertCount( 3, $events );
+		$this->assertSame( Schema::ORDER_REFUNDED, $events[0]->name() );
+		$this->assertSame( 25.0, $events[0]->properties()['refund_amount'] );
+		$this->assertSame( Schema::ORDER_CANCELLED, $events[1]->name() );
+		$this->assertSame( Schema::PAYMENT_FAILED, $events[2]->name() );
+	}
 }
