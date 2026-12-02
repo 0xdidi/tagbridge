@@ -8,6 +8,7 @@
 namespace Tagbridge\Platform;
 
 use Tagbridge\Core\Privacy\ConsentCategory;
+use Tagbridge\Modules\Clarity\Module as ClarityModule;
 use Tagbridge\Modules\GA4\Module as GA4Module;
 use Tagbridge\Modules\PostHog\Module as PostHogModule;
 use Tagbridge\Modules\Webhooks\Module as WebhooksModule;
@@ -123,6 +124,19 @@ final class Plugin {
 				'category'         => 'analytics',
 				'consent_category' => ConsentCategory::STATISTICS,
 				'icon'             => 'assets/icons/ga4.svg',
+			),
+			'clarity'  => array(
+				'class'            => ClarityModule::class,
+				'default'          => false,
+				'label'            => static function () {
+					return __( 'Microsoft Clarity', 'tagbridge' );
+				},
+				'description'      => static function () {
+					return __( 'Heatmaps and session recordings with user identity, WordPress tags, and consent gating.', 'tagbridge' );
+				},
+				'category'         => 'analytics',
+				'consent_category' => ConsentCategory::STATISTICS,
+				'icon'             => 'assets/icons/clarity.svg',
 			),
 		);
 
