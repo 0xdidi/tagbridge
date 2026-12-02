@@ -4,7 +4,7 @@ Tags: analytics, posthog, tracking, events, statistics
 Requires at least: 5.8
 Tested up to: 7.0
 Requires PHP: 8.2
-Stable tag: 0.4.2
+Stable tag: 0.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,16 +23,16 @@ Tagbridge is an independent project. It is not affiliated with, endorsed by, or 
 * **PostHog Connection & Key Check:** Connect to PostHog Cloud (US or EU) or your own self-hosted or reverse-proxy host. Your project API key is checked with a live read-only test call before it is saved.
 * **Client-side Tracking:** Loads PostHog (`posthog-js`) from the host you configure with toggles for pageviews, autocapture, heatmaps, session recording (with input and WooCommerce customer detail masking), optional JavaScript error capture, person profile mode, and cookieless mode.
 * **Diagnostics & Feature Flags:** Verify PostHog reachability with a labeled `tagbridge_test_event` check, and gate content server-side with the PostHog Feature Flag Gutenberg block or `[tagbridge_flag]` shortcode.
-* **Webhooks:** Send normalized, HMAC-SHA256 signed JSON event payloads (`X-Tagbridge-Signature`) for WordPress and WooCommerce events to Zapier, Make, n8n, or any HTTPS endpoint, with per-event switches and a live test delivery button.
-* **Identity Stitching:** Tie logged-in users to one PostHog person across anonymous and logged-in sessions using a stable hashed identifier (never the raw user ID), with automatic browser reset on logout and server `$session_id` / proxy IP / user-agent enrichment.
-* **Server-side Events:** Capture key events (`user_logged_in`, `user_registered`) directly from WordPress so they still arrive when browsers block tracking, with non-blocking shutdown delivery and per-event switches.
-* **WooCommerce Events (when active):** HPOS-safe tracking for classic and Block Checkout (`product_viewed`, `product_added_to_cart`, `checkout_started`, `order_completed` across paid statuses with `revenue`, `shipping`, `tax`, `discount`, `coupon`, and `products[]`), idempotent order completion, and customer-safe privacy snapshots.
+* **Webhooks:** Send normalized, HMAC-SHA256 signed JSON event payloads (`X-Tagbridge-Signature`) for WordPress, Forms, and WooCommerce events to Zapier, Make, n8n, or any HTTPS endpoint, with per-event switches and a live test delivery button.
+* **Google Analytics 4 (GA4):** Loads `gtag.js` with cache-safe Google Consent Mode v2 synchronized to the WordPress Consent API, optional hashed User-ID, `_ga` client-ID stitching on checkout, and server-side Measurement Protocol events (`purchase`, `refund`, `begin_checkout`, `view_item`, `add_to_cart`, `view_cart`, `login`, `sign_up`, `generate_lead`) with a `/debug/mp/collect` validation check.
+* **Microsoft Clarity:** Loads Clarity heatmaps and session recordings with cache-safe WordPress Consent API gating, optional hashed `clarity("identify")`, and custom WordPress/WooCommerce session tags (`user_role`, `post_type`, `cart_items`).
+* **Forms & WooCommerce Event Sources:** Shared `EventBus` captures Contact Form 7, WPForms, and Gravity Forms submissions (`form_submitted`, zero raw field PII) alongside HPOS-safe WooCommerce events (`product_viewed`, `product_added_to_cart`, `cart_viewed`, `checkout_started`, `order_completed`, `order_refunded`, `order_cancelled`, `payment_failed`).
 
 = On the roadmap =
 
 Planned for future releases:
 
-* **Upcoming Integrations:** Google Analytics 4, Meta Pixel & Conversions API, Klaviyo, Microsoft Clarity, Plausible Analytics, Intercom, and Slack & Discord Alerts.
+* **Upcoming Integrations:** Meta Pixel & Conversions API, Klaviyo, Plausible Analytics, Intercom, and Slack & Discord Alerts.
 * **PostHog Deepening:** Starter dashboards provisioned in your PostHog project.
 
 == Installation ==
@@ -89,6 +89,23 @@ The host the data is sent to is the one you configure:
 PostHog terms of service: https://posthog.com/terms
 PostHog privacy policy: https://posthog.com/privacy
 
+When the **Google Analytics 4** module is enabled and configured:
+
+* On the front end, the plugin loads Google's `gtag.js` script from `https://www.googletagmanager.com/gtag/js` and sends visitor analytics and Google Consent Mode v2 signals to Google Analytics.
+* When a Measurement Protocol API secret is configured, your WordPress server sends mapped server-side events to `https://www.google-analytics.com/mp/collect` (or `https://www.google-analytics.com/debug/mp/collect` when running the admin validation check).
+* Google Analytics terms of service: https://marketingplatform.google.com/about/analytics/terms/us/
+* Google privacy policy: https://policies.google.com/privacy
+
+When the **Microsoft Clarity** module is enabled and configured:
+
+* On the front end, the plugin loads Clarity from `https://www.clarity.ms/tag/` and sends heatmap, session recording, consent state, and optional hashed user ID / WordPress tags to Microsoft Clarity.
+* Microsoft Clarity terms of use: https://clarity.microsoft.com/terms
+* Microsoft privacy statement: https://privacy.microsoft.com/privacystatement
+
+When the **Webhooks** module is enabled and configured:
+
+* Your WordPress server sends normalized JSON event payloads via HTTPS POST to the endpoint URL you enter.
+
 == Privacy ==
 
 No analytics are sent until you enter a PostHog project API key and connect. You control what is captured with the tracking toggles, and you can turn on cookieless mode so no PostHog cookie is set.
@@ -101,6 +118,12 @@ Global controls under **Privacy & Settings** apply across all integrations:
 * **Local launch alerts:** Selecting **Notify me** on a Coming soon integration stores only the integration slug locally in your WordPress `tagbridge` option; zero external calls are made.
 
 == Changelog ==
+
+= 0.5.0 =
+* Google Analytics 4 integration: loads `gtag.js` with cache-safe Google Consent Mode v2 synchronized to the WordPress Consent API, optional hashed User-ID, `_ga` client-ID stitching into HPOS order meta, server-side Measurement Protocol delivery (`purchase`, `refund`, `begin_checkout`, `view_item`, `add_to_cart`, `view_cart`, `login`, `sign_up`, `generate_lead`), and a `/debug/mp/collect` validation check.
+* Microsoft Clarity integration: loads Clarity with cache-safe WordPress Consent API gating (`clarity("consent", ...)`), optional hashed `clarity("identify")`, custom WordPress/WooCommerce session tags (`user_role`, `post_type`, `cart_items`), and `_clck`/`_clsk` cookie registration.
+* Forms Event Source: captures Contact Form 7, WPForms, and Gravity Forms submissions as canonical `form_submitted` events (without raw field PII) across PostHog, GA4, and Webhooks.
+* Expanded WooCommerce Event Source: added `cart_viewed`, idempotent `order_refunded`, idempotent `order_cancelled`, and `payment_failed` lifecycle events using customer-safe privacy snapshots.
 
 = 0.4.2 =
 * Fixed WordPress admin sidebar SVG icon tinting by switching to a pure filled path with transparent interior.
@@ -140,6 +163,9 @@ Global controls under **Privacy & Settings** apply across all integrations:
 * First release: connect to PostHog (US, EU, or self-hosted / reverse proxy), validate the key before saving, and load PostHog on the front end with tracking toggles (pageviews, autocapture, session recording, person profiles, cookieless mode).
 
 == Upgrade Notice ==
+
+= 0.5.0 =
+Adds Google Analytics 4 (gtag.js + Consent Mode v2 + Measurement Protocol), Microsoft Clarity, Contact Form 7 / WPForms / Gravity Forms event tracking, and WooCommerce cart, refund, cancellation, and failed-payment events.
 
 = 0.4.2 =
 Fixes WordPress admin sidebar icon tinting and admin notice placement on Tagbridge screens.
