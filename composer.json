@@ -1,12 +1,15 @@
 {
 	"name": "greatanthony/tagbridge",
-	"description": "Tagbridge: an independent PostHog integration for WordPress.",
+	"description": "Tagbridge: modular analytics, tracking, and webhooks platform for WordPress.",
 	"type": "wordpress-plugin",
 	"license": "GPL-2.0-or-later",
 	"keywords": [
 		"wordpress",
-		"posthog",
 		"analytics",
+		"posthog",
+		"google-analytics",
+		"clarity",
+		"webhooks",
 		"woocommerce"
 	],
 	"require": {

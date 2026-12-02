@@ -1,8 +1,8 @@
 <?php
 /**
- * Plugin Name:       Tagbridge – Deep Integration for PostHog
+ * Plugin Name:       Tagbridge – Analytics, Tracking & Webhooks
  * Plugin URI:        https://github.com/0xdidi/tagbridge
- * Description:       Independent PostHog integration for WordPress. Connect your project, configure tracking, and send pageviews and events to PostHog. Not affiliated with PostHog.
+ * Description:       Modular analytics, tracking, and webhooks for WordPress. Connect PostHog, Google Analytics 4, Microsoft Clarity, and Webhooks with one privacy layer.
  * Version:           0.5.0
  * Requires at least: 5.8
  * Requires PHP:      8.2

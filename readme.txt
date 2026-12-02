@@ -1,6 +1,6 @@
-=== Tagbridge – Deep Integration for PostHog ===
+=== Tagbridge – Analytics, Tracking & Webhooks ===
 Contributors: mcgreat
-Tags: analytics, posthog, tracking, events, statistics
+Tags: analytics, posthog, google-analytics, clarity, webhooks
 Requires at least: 5.8
 Tested up to: 7.0
 Requires PHP: 8.2
@@ -8,60 +8,83 @@ Stable tag: 0.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Independent PostHog integration for WordPress. Connect your project and send pageviews and events to PostHog. Not affiliated with PostHog.
+Modular analytics, tracking, and webhooks for WordPress. Connect PostHog, Google Analytics 4, Microsoft Clarity, and Webhooks with one privacy layer.
 
 == Description ==
 
-Tagbridge is a modular integration platform for WordPress, starting with a deep, independent integration for PostHog. Enable only the integrations you use, configure privacy and consent rules once across your whole site, and send clean browser and server-side events without touching code.
+Tagbridge is a modular analytics, tracking, and automation platform for WordPress. Connect **PostHog**, **Google Analytics 4**, **Microsoft Clarity**, and **Webhooks** from a single Integrations Hub, configure consent and privacy rules once across your whole site, and send clean browser and server-side events from WordPress, forms, and WooCommerce without touching code.
 
-Tagbridge is an independent project. It is not affiliated with, endorsed by, or sponsored by PostHog or any other listed service. Third-party product names and logos belong to their respective owners and are used solely to identify the services Tagbridge integrates with.
+Every integration is self-contained and lazy-loaded. Disabled integrations load zero runtime code, enqueue zero scripts, and make zero external requests.
 
-= What it does today =
+Tagbridge is an independent, open-source project. It is not affiliated with, endorsed by, or sponsored by PostHog, Google, Microsoft, or any other listed service. Third-party product names and logos belong to their respective owners and are used solely to identify the services Tagbridge integrates with.
 
-* **Modular Integrations Hub:** Enable or disable integrations at any time with zero runtime cost when disabled. Each integration has its own isolated settings screen, plus a **Coming soon** catalog with local in-WordPress launch notifications (**Notify me**).
-* **Global Privacy & Settings:** Built-in WordPress Consent API integration (`Off`, `Require consent`, or `Cookieless until consent`), Do Not Track (`DNT`) header support, and WordPress role exclusions applied across both browser scripts and server-side events.
-* **PostHog Connection & Key Check:** Connect to PostHog Cloud (US or EU) or your own self-hosted or reverse-proxy host. Your project API key is checked with a live read-only test call before it is saved.
-* **Client-side Tracking:** Loads PostHog (`posthog-js`) from the host you configure with toggles for pageviews, autocapture, heatmaps, session recording (with input and WooCommerce customer detail masking), optional JavaScript error capture, person profile mode, and cookieless mode.
-* **Diagnostics & Feature Flags:** Verify PostHog reachability with a labeled `tagbridge_test_event` check, and gate content server-side with the PostHog Feature Flag Gutenberg block or `[tagbridge_flag]` shortcode.
-* **Webhooks:** Send normalized, HMAC-SHA256 signed JSON event payloads (`X-Tagbridge-Signature`) for WordPress, Forms, and WooCommerce events to Zapier, Make, n8n, or any HTTPS endpoint, with per-event switches and a live test delivery button.
-* **Google Analytics 4 (GA4):** Loads `gtag.js` with cache-safe Google Consent Mode v2 synchronized to the WordPress Consent API, optional hashed User-ID, `_ga` client-ID stitching on checkout, and server-side Measurement Protocol events (`purchase`, `refund`, `begin_checkout`, `view_item`, `add_to_cart`, `view_cart`, `login`, `sign_up`, `generate_lead`) with a `/debug/mp/collect` validation check.
-* **Microsoft Clarity:** Loads Clarity heatmaps and session recordings with cache-safe WordPress Consent API gating, optional hashed `clarity("identify")`, and custom WordPress/WooCommerce session tags (`user_role`, `post_type`, `cart_items`).
-* **Forms & WooCommerce Event Sources:** Shared `EventBus` captures Contact Form 7, WPForms, and Gravity Forms submissions (`form_submitted`, zero raw field PII) alongside HPOS-safe WooCommerce events (`product_viewed`, `product_added_to_cart`, `cart_viewed`, `checkout_started`, `order_completed`, `order_refunded`, `order_cancelled`, `payment_failed`).
+= Live integrations =
 
-= On the roadmap =
+* **PostHog:** Connect to PostHog Cloud (US or EU) or a self-hosted / reverse-proxy host with live key validation. Control pageviews, autocapture, heatmaps, session recording (with input and WooCommerce customer detail masking), optional JavaScript error capture, person profiles, cookieless mode, identity stitching, server-side events, live `tagbridge_test_event` diagnostics, and server-evaluated Feature Flags via the Gutenberg block or `[tagbridge_flag]` shortcode.
+* **Google Analytics 4 (GA4):** Load `gtag.js` with cache-safe Google Consent Mode v2 synchronized to the WordPress Consent API, optional hashed User-ID, automatic `_ga` client-ID stitching into WooCommerce HPOS order meta, and server-side Measurement Protocol delivery (`purchase`, `refund`, `begin_checkout`, `view_item`, `add_to_cart`, `view_cart`, `login`, `sign_up`, `generate_lead`) with a built-in `/debug/mp/collect` validation check.
+* **Microsoft Clarity:** Load Clarity heatmaps and session recordings with cache-safe WordPress Consent API gating (`clarity("consent", ...)`), optional hashed `clarity("identify")`, custom WordPress/WooCommerce session tags (`user_role`, `post_type`, `cart_items`), and `_clck`/`_clsk` cookie registration.
+* **Webhooks:** Send normalized JSON event payloads with optional HMAC-SHA256 signing (`X-Tagbridge-Signature`) to Zapier, Make, n8n, or your own HTTPS endpoint, with per-event switches, delivery status, and a live test delivery button.
 
-Planned for future releases:
+= Shared event sources =
 
-* **Upcoming Integrations:** Meta Pixel & Conversions API, Klaviyo, Plausible Analytics, Intercom, and Slack & Discord Alerts.
-* **PostHog Deepening:** Starter dashboards provisioned in your PostHog project.
+Tagbridge captures WordPress, form, and ecommerce activity once through a shared `EventBus` and fans each normalized event out to every enabled integration:
+
+* **WordPress Core:** User login and user registration.
+* **Forms:** Contact Form 7, WPForms, and Gravity Forms submissions (`form_submitted`, with form provider, ID, and name only, never raw field PII).
+* **WooCommerce (optional):** HPOS-safe and Block Checkout-compatible tracking for `product_viewed`, `product_added_to_cart`, `cart_viewed`, `checkout_started`, `order_completed`, `order_refunded`, `order_cancelled`, and `payment_failed` with idempotent order/refund capture and customer-safe privacy snapshots.
+
+= Built-in privacy and consent =
+
+Configure global rules once under **Privacy & Settings** and apply them consistently across every browser script and server-side event:
+
+* **WordPress Consent API:** Choose `Off`, `Require consent` (blocks scripts and server events until consent is granted and reacts to live consent updates), or `Cookieless until consent` (runs anonymously in memory without person identification until consent is granted).
+* **Do Not Track:** Optionally suppress browser and server-side tracking when a visitor sends a `DNT: 1` header.
+* **Exclude user roles:** Skip tracking for selected WordPress roles (such as administrators or editors).
+* **Page-cache safe:** Consent checks run in the browser against live WP Consent API state rather than baking visitor consent into cached HTML.
+
+= Coming soon =
+
+Browse upcoming modules inside the Integrations Hub and optionally enable local in-WordPress launch alerts (**Notify me**, stored locally with zero external requests):
+
+* Meta Pixel & Conversions API
+* Klaviyo
+* Plausible Analytics
+* Intercom
+* Slack & Discord Alerts
 
 == Installation ==
 
-1. Install and activate the plugin.
-2. In the WordPress admin, open the **Tagbridge** menu and click **Configure** on the **PostHog** integration.
-3. Paste your PostHog project API key and choose your region (US, EU, or self-hosted / reverse proxy).
-4. Save. Tagbridge checks the key with PostHog before saving and tells you if it worked.
-5. Choose what to track (and optionally configure global consent or role exclusions under **Privacy & Settings**), then save again. PostHog will start receiving data from your site.
-
-You can find your project API key in PostHog under Settings, Project, Project API key. It is a public key and is safe to use in the browser.
+1. Install and activate **Tagbridge** from Plugins -> Add New (or upload `tagbridge.zip`).
+2. In the WordPress admin, open **Tagbridge** to view the **Integrations Hub**.
+3. Toggle on the integrations you want to use (**PostHog**, **Google Analytics 4**, **Microsoft Clarity**, or **Webhooks**) and click **Configure**.
+4. Enter each integration's credentials and save. Built-in connection checks confirm your setup before or right after saving.
+5. Open **Privacy & Settings** to configure WordPress Consent API mode, Do Not Track, and excluded user roles across all enabled integrations.
 
 == Frequently Asked Questions ==
 
-= Is this an official PostHog plugin? =
+= Is Tagbridge affiliated with PostHog, Google, or Microsoft? =
 
-No. Tagbridge is an independent project and is not affiliated with or endorsed by PostHog.
+No. Tagbridge is an independent, open-source project and is not affiliated with, endorsed by, or sponsored by PostHog, Google, Microsoft, or any other third-party service.
 
-= Do I need a PostHog account? =
+= Do disabled integrations slow down my site? =
 
-Yes. You need a PostHog project and its project API key. PostHog offers a free tier. See https://posthog.com.
+No. Each integration is lazy-loaded. Disabled integrations never instantiate their classes, never enqueue scripts, and make zero network requests.
 
-= Does it work with self-hosted PostHog or a reverse proxy? =
+= How does consent and cookie handling work? =
 
-Yes. Choose "Self-hosted or reverse proxy" and enter your host URL. PostHog loads from that host.
+Under **Privacy & Settings**, you can integrate with the WordPress Consent API (`Off`, `Require consent`, or `Cookieless until consent`), respect `DNT: 1` headers, and exclude specific user roles. Consent enforcement is page-cache safe across PostHog, Google Analytics 4 (Google Consent Mode v2), and Microsoft Clarity (`clarity("consent", ...)`).
 
-= Will it set cookies? =
+= Which form plugins and ecommerce setups are supported? =
 
-By default PostHog uses its normal storage. Turn on "Cookieless mode" in PostHog settings (or use "Cookieless until consent" under Privacy & Settings) to keep visitor state in memory only, so no PostHog cookie is set.
+Tagbridge automatically listens to **Contact Form 7**, **WPForms**, **Gravity Forms**, and **WooCommerce** (including HPOS and Block Checkout) when active, with zero extra add-ons required.
+
+= Does PostHog work with self-hosted instances or a reverse proxy? =
+
+Yes. Choose **Self-hosted or reverse proxy** in PostHog settings and enter your host URL. Both `posthog-js` and server-side events route through that host.
+
+= Can I send WordPress and WooCommerce events to Zapier, Make, n8n, or my own API? =
+
+Yes. Enable the **Webhooks** integration, enter your HTTPS endpoint URL (and an optional HMAC-SHA256 signing secret), pick the events you want to forward, and click **Send test webhook** to verify delivery.
 
 == Screenshots ==
 
@@ -73,22 +96,15 @@ By default PostHog uses its normal storage. Turn on "Cookieless mode" in PostHog
 
 == External services ==
 
-This plugin connects to PostHog, the analytics service you configure. It is required for the PostHog integration to do anything, because its purpose is to send your site's analytics to your PostHog project.
+Tagbridge only connects to the third-party services you explicitly enable and configure. Disabled integrations make zero external requests.
 
-What is sent and when:
+When the **PostHog** module is enabled and configured:
 
-* When you save PostHog settings in the admin, the plugin makes one request to the PostHog feature-flags endpoint (for example https://us.i.posthog.com/flags) with your project API key to confirm the key and host are valid. This request does not record any analytics event.
-* On your site's front end, after you have connected and when permitted by your consent/privacy settings, the plugin loads PostHog (posthog-js) from the host you choose (PostHog US cloud, EU cloud, or your own host). PostHog then sends visitor analytics such as pageviews and, if enabled, clicks and form interactions and session recordings, to your PostHog project. The exact data depends on the toggles you choose.
-* When server-side events are enabled, your WordPress server sends those events (for example user logged in, or a completed WooCommerce order with its value and currency) directly to your configured PostHog host. This happens from your server, not the visitor's browser.
-
-The host the data is sent to is the one you configure:
-
-* US cloud: https://us.i.posthog.com
-* EU cloud: https://eu.i.posthog.com
-* Self-hosted or reverse proxy: the URL you enter
-
-PostHog terms of service: https://posthog.com/terms
-PostHog privacy policy: https://posthog.com/privacy
+* Saving PostHog settings makes one read-only request to the PostHog feature-flags endpoint (for example `https://us.i.posthog.com/flags`) with your project API key to confirm the key and host are valid.
+* On the front end, when permitted by your privacy and consent settings, the plugin loads `posthog-js` from your configured host (`https://us.i.posthog.com`, `https://eu.i.posthog.com`, or your self-hosted / reverse-proxy URL) and sends the analytics you enable.
+* When server-side events or feature flags are enabled, your WordPress server sends events or flag evaluation requests to your configured PostHog host.
+* PostHog terms of service: https://posthog.com/terms
+* PostHog privacy policy: https://posthog.com/privacy
 
 When the **Google Analytics 4** module is enabled and configured:
 
@@ -109,13 +125,11 @@ When the **Webhooks** module is enabled and configured:
 
 == Privacy ==
 
-No analytics are sent until you enter a PostHog project API key and connect. You control what is captured with the tracking toggles, and you can turn on cookieless mode so no PostHog cookie is set.
+No data is sent to any external service until you enable an integration and save its credentials. Every integration registers its cookies with the WordPress Consent API when available (`wp_add_cookie_info()`), and global controls under **Privacy & Settings** apply across all integrations:
 
-Global controls under **Privacy & Settings** apply across all integrations:
-
-* **WordPress Consent API:** Choose `Off`, `Require consent` (blocks scripts and server events until consent is granted, and listens for live consent changes), or `Cookieless until consent` (runs anonymously in memory without person identification until consent is granted).
+* **WordPress Consent API:** `Off`, `Require consent`, or `Cookieless until consent`.
 * **Do Not Track:** Optionally suppress browser and server-side tracking when a visitor sends a `DNT: 1` header.
-* **Exclude user roles:** Skip tracking across browser and server events for selected WordPress roles (such as administrators).
+* **Exclude user roles:** Skip tracking across browser and server events for selected WordPress roles.
 * **Local launch alerts:** Selecting **Notify me** on a Coming soon integration stores only the integration slug locally in your WordPress `tagbridge` option; zero external calls are made.
 
 == Changelog ==

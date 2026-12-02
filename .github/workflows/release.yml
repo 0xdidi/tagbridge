@@ -72,7 +72,7 @@ jobs:
           REQ_WP="$(grep -m1 '^Requires at least:' readme.txt | awk '{print $NF}')"
           TESTED_WP="$(grep -m1 '^Tested up to:' readme.txt | awk '{print $NF}')"
           cat > /tmp/release-notes.md <<EOF
-          Modular integration platform for WordPress, starting with a deep, independent integration for PostHog. Not affiliated with PostHog.
+          Modular analytics, tracking, and webhooks platform for WordPress (PostHog, Google Analytics 4, Microsoft Clarity, and Webhooks).
 
           Install: download \`tagbridge.zip\` below and upload it via Plugins -> Add New -> Upload Plugin (or install directly from WordPress.org).
 
