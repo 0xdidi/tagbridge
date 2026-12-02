@@ -16,9 +16,9 @@ This is the developer README. End-user documentation lives in `readme.txt`.
 
 Three layers with strict boundaries:
 
-- **`src/Core/`**: platform-agnostic PHP with **zero WordPress function calls** (enforced by `CorePurityTest`). Plain data in, plain data out: normalized `Event` value objects (RFC 4122 UUIDv4 `event_id`), `Schema`, `Host` resolution, `Identity\Resolver` (`ph_*` cookie parsing, `$sesid` freshness bounds, HMAC `wp_` user IDs), `ServerClient` (`posthog-php` wrapper with feature flags), and `Privacy` policy/consent rules.
-- **`src/Platform/`**: WordPress platform shell: `Plugin`, lazy `Registry`, `Catalog` (upcoming integrations + local watchlist), `Options` & `GlobalSettings`, `PrivacyGate` (WP Consent API, DNT, role exclusions), `Http\RequestContext` (proxy-safe IP and user agent), shared `EventBus`, shared Event Sources (`WordPressSource`, `WooCommerceSource`), and the Integrations Hub + Privacy admin shell (`SettingsPage`, `Notices`).
-- **`src/Modules/`**: self-contained integration modules (`PostHog/`, `Webhooks/`). Disabled modules never instantiate or load their runtime classes.
+- **`src/Core/`**: platform-agnostic PHP with **zero WordPress function calls** (enforced by `CorePurityTest`). Plain data in, plain data out: normalized `Event` value objects (RFC 4122 UUIDv4 `event_id`), `Schema`, `Host` resolution, `GA4\Mapper`, `Identity\Resolver` (`ph_*` cookie parsing, `$sesid` freshness bounds, HMAC `wp_` user IDs), `ServerClient` (`posthog-php` wrapper with feature flags), and `Privacy` policy/consent rules.
+- **`src/Platform/`**: WordPress platform shell: `Plugin`, lazy `Registry`, `Catalog` (upcoming integrations + local watchlist), `Options` & `GlobalSettings`, `PrivacyGate` (WP Consent API, DNT, role exclusions), `Http\RequestContext` (proxy-safe IP and user agent), shared `EventBus`, shared Event Sources (`WordPressSource`, `WooCommerceSource`, `FormsSource`), and the Integrations Hub + Privacy admin shell (`SettingsPage`, `Notices`).
+- **`src/Modules/`**: self-contained integration modules (`PostHog/`, `Webhooks/`, `GA4/`, `Clarity/`). Disabled modules never instantiate or load their runtime classes.
 
 ## Requirements
 
@@ -80,10 +80,15 @@ bin/deploy-svn.sh       # stage trunk, tag, and .wordpress-org assets in ~/Proje
 | --- | --- | --- |
 | `user_logged_in` | WordPress | User context via `wp_user` |
 | `user_registered` | WordPress | User context via `wp_user` |
+| `form_submitted` | Forms (CF7, WPForms, Gravity Forms) | `form_provider`, `form_id`, `form_name` |
 | `product_viewed` | WooCommerce | `product_id`, `name`, `price`, `currency`, `sku`, `category` |
 | `product_added_to_cart` | WooCommerce | `product_id`, `variation_id`, `name`, `quantity`, `price`, `currency`, `sku`, `category` |
+| `cart_viewed` | WooCommerce | `value`, `currency`, `item_count` |
 | `checkout_started` | WooCommerce | `order_id`, `value`, `revenue`, `currency`, `item_count`, `shipping`, `tax`, `discount`, `coupon`, `products[]` |
 | `order_completed` | WooCommerce | Same order payload; idempotent per order across paid statuses (`processing`, `completed`) |
+| `order_refunded` | WooCommerce | Order payload + `refund_id`, `refund_amount` (idempotent per refund) |
+| `order_cancelled` | WooCommerce | Order payload (idempotent per order) |
+| `payment_failed` | WooCommerce | Order payload |
 
 ### Hooks and filters
 
@@ -93,6 +98,9 @@ bin/deploy-svn.sh       # stage trunk, tag, and .wordpress-org assets in ~/Proje
 - **WooCommerce:** `tagbridge_purchase_order_statuses`, `tagbridge_order_checkout_meta`
 - **Request Context:** `tagbridge_server_event_ip` (resolution order: filter -> `CF-Connecting-IP` -> `X-Real-IP` -> `X-Forwarded-For` -> public `REMOTE_ADDR`)
 - **PostHog:** `tagbridge_posthog_js_config`, `tagbridge_posthog_mask_text_selector`
+- **GA4:** `tagbridge_ga4_gtag_config`
+- **Clarity:** `tagbridge_clarity_tags`
+- **Admin UI:** `tagbridge_module_save_copy`, `tagbridge_after_module_form`
 
 ## Repository layout
 
