@@ -8,6 +8,7 @@
 namespace Tagbridge\Platform\Admin;
 
 use Tagbridge\Core\Privacy\Policy;
+use Tagbridge\Platform\Events\Sources\FormsSource;
 use Tagbridge\Platform\Events\Sources\WooCommerceSource;
 use Tagbridge\Platform\Modules\Catalog;
 use Tagbridge\Platform\Modules\ConfigurableModule;
@@ -765,6 +766,7 @@ final class SettingsPage {
 		$excluded_roles     = GlobalSettings::excluded_roles();
 		$all_roles          = wp_roles()->get_names();
 		$woo_active         = WooCommerceSource::is_active();
+		$form_providers     = FormsSource::active_providers();
 		?>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="tagbridge-form">
 			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_SAVE_GLOBAL ); ?>" />
@@ -868,10 +870,22 @@ final class SettingsPage {
 					<div class="tagbridge-source-row">
 						<div class="tagbridge-row__text">
 							<span class="tagbridge-row__label"><?php esc_html_e( 'WooCommerce', 'tagbridge' ); ?></span>
-							<span class="tagbridge-help tagbridge-help--field"><?php esc_html_e( 'Captures product_viewed, product_added_to_cart, checkout_started, and order_completed.', 'tagbridge' ); ?></span>
+							<span class="tagbridge-help tagbridge-help--field"><?php esc_html_e( 'Captures product_viewed, product_added_to_cart, cart_viewed, checkout_started, order_completed, order_refunded, order_cancelled, and payment_failed.', 'tagbridge' ); ?></span>
 						</div>
 						<?php if ( $woo_active ) : ?>
 							<span class="tagbridge-status tagbridge-status--ok"><?php esc_html_e( 'Active', 'tagbridge' ); ?></span>
+						<?php else : ?>
+							<span class="tagbridge-status"><?php esc_html_e( 'Not active', 'tagbridge' ); ?></span>
+						<?php endif; ?>
+					</div>
+
+					<div class="tagbridge-source-row">
+						<div class="tagbridge-row__text">
+							<span class="tagbridge-row__label"><?php esc_html_e( 'Forms', 'tagbridge' ); ?></span>
+							<span class="tagbridge-help tagbridge-help--field"><?php esc_html_e( 'Captures form_submitted from Contact Form 7, WPForms, and Gravity Forms.', 'tagbridge' ); ?></span>
+						</div>
+						<?php if ( ! empty( $form_providers ) ) : ?>
+							<span class="tagbridge-status tagbridge-status--ok"><?php echo esc_html( implode( ', ', $form_providers ) ); ?></span>
 						<?php else : ?>
 							<span class="tagbridge-status"><?php esc_html_e( 'Not active', 'tagbridge' ); ?></span>
 						<?php endif; ?>
