@@ -46,7 +46,7 @@ NOTES="$(mktemp)"
 trap 'rm -f "${NOTES}"' EXIT
 
 cat > "${NOTES}" <<EOF
-Modular integration platform for WordPress, starting with a deep, independent integration for PostHog. Not affiliated with PostHog.
+Modular analytics, tracking, and webhooks platform for WordPress (PostHog, Google Analytics 4, Microsoft Clarity, and Webhooks).
 
 Install: download \`tagbridge.zip\` below and upload it via Plugins -> Add New -> Upload Plugin (or install directly from WordPress.org).
 

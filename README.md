@@ -1,16 +1,20 @@
-# Tagbridge – Deep Integration for PostHog
+# Tagbridge
 
-An independent PostHog integration and modular integration platform for WordPress. Connect the platforms you use, configure global privacy rules once, and send clean browser and server-side events with zero code.
+Modular analytics, tracking, and webhooks platform for WordPress. Connect **PostHog**, **Google Analytics 4**, **Microsoft Clarity**, and **Webhooks** from one Integrations Hub, configure global consent and privacy rules once, and route normalized WordPress, form, and WooCommerce events to every enabled destination with zero code.
 
-Tagbridge is not affiliated with, endorsed by, or sponsored by PostHog or any listed third-party service.
+Tagbridge is an independent, open-source project and is not affiliated with, endorsed by, or sponsored by PostHog, Google, Microsoft, or any other listed service.
 
-This is the developer README. End-user documentation lives in `readme.txt`.
+- **WordPress.org:** https://wordpress.org/plugins/tagbridge/
+- **End-user documentation:** [`readme.txt`](readme.txt)
 
-> **Note on the name:** This project was previously called **HogPress**. It was
-> renamed to **Tagbridge** to avoid any potential WordPress or PostHog trademark
-> issues. The old `hogpress` repository is kept as an archive; all further
-> development happens here. The plugin is published on WordPress.org at
-> https://wordpress.org/plugins/tagbridge/.
+## Integrations
+
+| Module | Capabilities |
+| --- | --- |
+| **PostHog** (`src/Modules/PostHog/`) | `posthog-js` (US, EU, self-hosted / reverse proxy), live key validation, heatmaps, session replay PII masking, optional JS error capture, cookieless mode, identity stitching, server-side events, Diagnostics tab, and server-evaluated Feature Flags (`tagbridge/feature-flag` block + `[tagbridge_flag]` shortcode). |
+| **Google Analytics 4** (`src/Modules/GA4/`) | `gtag.js` with cache-safe Google Consent Mode v2 synchronized to the WordPress Consent API, optional hashed User-ID, `_ga` client-ID stitching on WooCommerce HPOS orders, server-side Measurement Protocol delivery, and `/debug/mp/collect` validation. |
+| **Microsoft Clarity** (`src/Modules/Clarity/`) | Clarity script with cache-safe WordPress Consent API gating (`clarity("consent", ...)`), optional hashed `clarity("identify")`, custom WordPress/WooCommerce session tags, and `_clck`/`_clsk` cookie registration. |
+| **Webhooks** (`src/Modules/Webhooks/`) | Normalized JSON payloads with optional HMAC-SHA256 signing (`X-Tagbridge-Signature`), per-event toggles, delivery status, and a live test delivery button. |
 
 ## Architecture
 
@@ -18,11 +22,11 @@ Three layers with strict boundaries:
 
 - **`src/Core/`**: platform-agnostic PHP with **zero WordPress function calls** (enforced by `CorePurityTest`). Plain data in, plain data out: normalized `Event` value objects (RFC 4122 UUIDv4 `event_id`), `Schema`, `Host` resolution, `GA4\Mapper`, `Identity\Resolver` (`ph_*` cookie parsing, `$sesid` freshness bounds, HMAC `wp_` user IDs), `ServerClient` (`posthog-php` wrapper with feature flags), and `Privacy` policy/consent rules.
 - **`src/Platform/`**: WordPress platform shell: `Plugin`, lazy `Registry`, `Catalog` (upcoming integrations + local watchlist), `Options` & `GlobalSettings`, `PrivacyGate` (WP Consent API, DNT, role exclusions), `Http\RequestContext` (proxy-safe IP and user agent), shared `EventBus`, shared Event Sources (`WordPressSource`, `WooCommerceSource`, `FormsSource`), and the Integrations Hub + Privacy admin shell (`SettingsPage`, `Notices`).
-- **`src/Modules/`**: self-contained integration modules (`PostHog/`, `Webhooks/`, `GA4/`, `Clarity/`). Disabled modules never instantiate or load their runtime classes.
+- **`src/Modules/`**: self-contained integration modules (`PostHog/`, `GA4/`, `Clarity/`, `Webhooks/`). Disabled modules never instantiate or load their runtime classes.
 
 ## Requirements
 
-- **Runtime:** PHP 8.2+, WordPress 5.8+. WooCommerce is optional.
+- **Runtime:** PHP 8.2+, WordPress 5.8+. WooCommerce and form plugins (CF7, WPForms, Gravity Forms) are optional.
 - **Dev:** PHP 8.2+ and Composer, Node 18+, and Docker / OrbStack (for `wp-env`).
 
 ## Local development
@@ -112,7 +116,7 @@ readme.txt               WordPress.org readme
 bin/                     build-zip.sh, release-github.sh, deploy-svn.sh, render-assets.mjs
 src/Core/                Platform-agnostic logic (no WP calls)
 src/Platform/            WordPress shell (EventBus, Sources, Http, PrivacyGate, Registry, Admin Hub)
-src/Modules/             Self-contained integration modules (PostHog/, Webhooks/)
+src/Modules/             Self-contained integration modules (PostHog/, GA4/, Clarity/, Webhooks/)
 assets/                  Admin CSS/JS, feature-flag block script, SVG icons, bundled Sora font
 languages/               Translation template (.pot)
 tests/                   PHPUnit unit tests
@@ -130,6 +134,10 @@ This is **accepted as-is** for now, because:
 - Self-hosted reverse proxies and local/staging webhook receivers are documented use cases. Filtering private/internal IPs via `wp_safe_remote_*` / `wp_http_validate_url()` would break legitimate internal deployments.
 
 If a stricter threat model is needed later (for example multisite with semi-trusted site admins), reject the cloud-metadata link-local range (`169.254.169.254`) before saving so internal reverse proxies keep working.
+
+## History
+
+This project started under the name **HogPress** as a standalone PostHog plugin and was renamed to **Tagbridge** as it evolved into a modular multi-integration platform for WordPress.
 
 ## License
 
