@@ -65,10 +65,11 @@ By default PostHog uses its normal storage. Turn on "Cookieless mode" in PostHog
 
 == Screenshots ==
 
-1. Integrations Hub: enable or disable integrations in one click, and browse upcoming modules with local in-WordPress launch alerts.
-2. Connect your PostHog project: paste the project API key and choose US cloud, EU cloud, or a self-hosted / reverse-proxy host. The key is checked before saving.
-3. Choose what PostHog tracks with plain-language toggles for pageviews, autocapture, session recording, cookieless mode, and person profiles.
-4. Privacy & Settings: configure the WordPress Consent API, Do Not Track, and role exclusions once across every integration.
+1. Integrations Hub: enable or disable PostHog, Webhooks, Google Analytics 4, and Microsoft Clarity in one click, and browse upcoming modules with local launch alerts.
+2. Connect your PostHog project: paste the project API key, pick your region or custom host, and access Tracking, Identity, Server events, and Diagnostics tabs.
+3. Google Analytics 4: configure gtag.js with automatic Google Consent Mode v2 and optional server-side Measurement Protocol validation.
+4. Webhooks: send normalized, HMAC-SHA256 signed JSON event payloads to Zapier, Make, n8n, or your own HTTPS endpoint with a live test delivery button.
+5. Privacy & Settings: configure the WordPress Consent API, Do Not Track, and role exclusions once across every integration.
 
 == External services ==
 
