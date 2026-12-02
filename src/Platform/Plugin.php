@@ -8,6 +8,7 @@
 namespace Tagbridge\Platform;
 
 use Tagbridge\Core\Privacy\ConsentCategory;
+use Tagbridge\Modules\GA4\Module as GA4Module;
 use Tagbridge\Modules\PostHog\Module as PostHogModule;
 use Tagbridge\Modules\Webhooks\Module as WebhooksModule;
 use Tagbridge\Platform\Admin\Notices;
@@ -109,6 +110,19 @@ final class Plugin {
 				'category'         => 'automation',
 				'consent_category' => ConsentCategory::FUNCTIONAL,
 				'icon'             => 'assets/icons/webhooks.svg',
+			),
+			'ga4'      => array(
+				'class'            => GA4Module::class,
+				'default'          => false,
+				'label'            => static function () {
+					return __( 'Google Analytics 4', 'tagbridge' );
+				},
+				'description'      => static function () {
+					return __( 'Client gtag.js, server-side Measurement Protocol for WooCommerce, and Consent Mode v2.', 'tagbridge' );
+				},
+				'category'         => 'analytics',
+				'consent_category' => ConsentCategory::STATISTICS,
+				'icon'             => 'assets/icons/ga4.svg',
 			),
 		);
 
