@@ -256,8 +256,10 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 				$this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
 				break;
 
+			case Schema::FORM_SUBMITTED:
 			case Schema::PRODUCT_VIEWED:
 			case Schema::PRODUCT_ADDED_TO_CART:
+			case Schema::CART_VIEWED:
 				$distinct_id = $this->visitor_distinct_id();
 				if ( '' !== $distinct_id ) {
 					$this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
@@ -279,6 +281,9 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 				break;
 
 			case Schema::ORDER_COMPLETED:
+			case Schema::ORDER_REFUNDED:
+			case Schema::ORDER_CANCELLED:
+			case Schema::PAYMENT_FAILED:
 				$order       = $event->context( 'order' );
 				$distinct_id = '';
 				if ( is_object( $order ) ) {
@@ -288,7 +293,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$distinct_id = $user_id > 0 ? Identity::stable_id_for_user( $user_id ) : 'wc_order_' . (int) $event->context( 'order_id', 0 );
 				}
 
-				$this->dispatcher()->capture( Schema::ORDER_COMPLETED, $distinct_id, $properties );
+				$this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
 				break;
 		}
 	}

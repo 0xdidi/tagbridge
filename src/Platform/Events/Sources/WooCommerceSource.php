@@ -32,6 +32,13 @@ final class WooCommerceSource {
 	const ORDER_COMPLETED_TRACKED_META = '_tagbridge_order_completed_tracked';
 
 	/**
+	 * Order meta recording that order_cancelled was captured (idempotency).
+	 *
+	 * @var string
+	 */
+	const ORDER_CANCELLED_TRACKED_META = '_tagbridge_order_cancelled_tracked';
+
+	/**
 	 * Order meta recording whether the checkout visitor was excluded by privacy policy.
 	 *
 	 * @var string
@@ -81,10 +88,14 @@ final class WooCommerceSource {
 		}
 
 		add_action( 'template_redirect', array( $this, 'on_product_view' ) );
+		add_action( 'template_redirect', array( $this, 'on_cart_view' ) );
 		add_action( 'woocommerce_add_to_cart', array( $this, 'on_add_to_cart' ), 10, 5 );
 		add_action( 'woocommerce_checkout_order_processed', array( $this, 'on_checkout' ), 10, 3 );
 		add_action( 'woocommerce_store_api_checkout_order_processed', array( $this, 'on_store_api_checkout' ), 10, 1 );
 		add_action( 'woocommerce_order_status_changed', array( $this, 'on_order_status_changed' ), 10, 4 );
+		add_action( 'woocommerce_order_refunded', array( $this, 'on_order_refunded' ), 10, 2 );
+		add_action( 'woocommerce_order_status_cancelled', array( $this, 'on_order_cancelled' ), 10, 2 );
+		add_action( 'woocommerce_order_status_failed', array( $this, 'on_payment_failed' ), 10, 2 );
 	}
 
 	/**
@@ -128,6 +139,39 @@ final class WooCommerceSource {
 				array(
 					'source'     => 'woocommerce',
 					'product_id' => (int) $product->get_id(),
+				)
+			)
+		);
+	}
+
+	/**
+	 * Capture a cart page view.
+	 *
+	 * @return void
+	 */
+	public function on_cart_view() {
+		if ( ! function_exists( 'is_cart' ) || ! is_cart() || ! function_exists( 'WC' ) ) {
+			return;
+		}
+
+		$wc = WC();
+		if ( ! is_object( $wc ) || empty( $wc->cart ) ) {
+			return;
+		}
+
+		$cart       = $wc->cart;
+		$properties = array(
+			'value'      => method_exists( $cart, 'get_total' ) ? (float) $cart->get_total( 'edit' ) : 0.0,
+			'currency'   => get_woocommerce_currency(),
+			'item_count' => method_exists( $cart, 'get_cart_contents_count' ) ? (int) $cart->get_cart_contents_count() : 0,
+		);
+
+		$this->bus->dispatch(
+			new Event(
+				Schema::CART_VIEWED,
+				$properties,
+				array(
+					'source' => 'woocommerce',
 				)
 			)
 		);
@@ -316,7 +360,82 @@ final class WooCommerceSource {
 			return;
 		}
 
-		if ( $order->get_meta( self::ORDER_COMPLETED_TRACKED_META ) ) {
+		$this->dispatch_order_lifecycle( Schema::ORDER_COMPLETED, $order, array(), self::ORDER_COMPLETED_TRACKED_META );
+	}
+
+	/**
+	 * Capture a full or partial order refund once per refund id.
+	 *
+	 * @param int $order_id  Order id.
+	 * @param int $refund_id Refund id.
+	 * @return void
+	 */
+	public function on_order_refunded( $order_id, $refund_id = 0 ) {
+		$order = wc_get_order( $order_id );
+		if ( ! is_object( $order ) || ! method_exists( $order, 'get_id' ) ) {
+			return;
+		}
+
+		$extra = array();
+		if ( (int) $refund_id > 0 ) {
+			$extra['refund_id'] = (int) $refund_id;
+			$refund             = wc_get_order( (int) $refund_id );
+			if ( is_object( $refund ) && method_exists( $refund, 'get_amount' ) ) {
+				$extra['refund_amount'] = (float) $refund->get_amount();
+			}
+		}
+
+		$meta_key = (int) $refund_id > 0 ? '_tagbridge_refund_tracked_' . (int) $refund_id : '';
+		$this->dispatch_order_lifecycle( Schema::ORDER_REFUNDED, $order, $extra, $meta_key );
+	}
+
+	/**
+	 * Capture an order cancellation once.
+	 *
+	 * @param int         $order_id Order id.
+	 * @param object|null $order    Optional WC_Order instance.
+	 * @return void
+	 */
+	public function on_order_cancelled( $order_id, $order = null ) {
+		if ( ! is_object( $order ) || ! method_exists( $order, 'get_id' ) ) {
+			$order = wc_get_order( $order_id );
+		}
+		if ( ! is_object( $order ) || ! method_exists( $order, 'get_id' ) ) {
+			return;
+		}
+
+		$this->dispatch_order_lifecycle( Schema::ORDER_CANCELLED, $order, array(), self::ORDER_CANCELLED_TRACKED_META );
+	}
+
+	/**
+	 * Capture a failed order payment.
+	 *
+	 * @param int         $order_id Order id.
+	 * @param object|null $order    Optional WC_Order instance.
+	 * @return void
+	 */
+	public function on_payment_failed( $order_id, $order = null ) {
+		if ( ! is_object( $order ) || ! method_exists( $order, 'get_id' ) ) {
+			$order = wc_get_order( $order_id );
+		}
+		if ( ! is_object( $order ) || ! method_exists( $order, 'get_id' ) ) {
+			return;
+		}
+
+		$this->dispatch_order_lifecycle( Schema::PAYMENT_FAILED, $order );
+	}
+
+	/**
+	 * Dispatch an order lifecycle event using the order's privacy and consent snapshot.
+	 *
+	 * @param string              $event_name       Schema event name.
+	 * @param object              $order            WC_Order instance.
+	 * @param array<string,mixed> $extra_properties Optional extra properties.
+	 * @param string              $idempotency_meta Optional order meta key for deduplication.
+	 * @return void
+	 */
+	private function dispatch_order_lifecycle( $event_name, $order, array $extra_properties = array(), $idempotency_meta = '' ) {
+		if ( '' !== $idempotency_meta && $order->get_meta( $idempotency_meta ) ) {
 			return;
 		}
 
@@ -333,15 +452,18 @@ final class WooCommerceSource {
 			return;
 		}
 
-		$order->update_meta_data( self::ORDER_COMPLETED_TRACKED_META, (string) time() );
-		$order->save();
+		if ( '' !== $idempotency_meta ) {
+			$order->update_meta_data( $idempotency_meta, (string) time() );
+			$order->save();
+		}
 
 		$denied_consent = $order->get_meta( self::ORDER_DENIED_CONSENT_META );
+		$properties     = array_merge( $this->order_properties( $order ), $extra_properties );
 
 		$this->bus->dispatch(
 			new Event(
-				Schema::ORDER_COMPLETED,
-				$this->order_properties( $order ),
+				$event_name,
+				$properties,
 				array(
 					'source'                    => 'woocommerce',
 					'order_id'                  => (int) $order->get_id(),

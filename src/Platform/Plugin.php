@@ -13,6 +13,7 @@ use Tagbridge\Modules\Webhooks\Module as WebhooksModule;
 use Tagbridge\Platform\Admin\Notices;
 use Tagbridge\Platform\Admin\SettingsPage;
 use Tagbridge\Platform\Events\EventBus;
+use Tagbridge\Platform\Events\Sources\FormsSource;
 use Tagbridge\Platform\Events\Sources\WooCommerceSource;
 use Tagbridge\Platform\Events\Sources\WordPressSource;
 use Tagbridge\Platform\Modules\Registry;
@@ -167,6 +168,7 @@ final class Plugin {
 		if ( $bus->has_subscribers() ) {
 			( new WordPressSource( $bus ) )->register();
 			( new WooCommerceSource( $bus ) )->register();
+			( new FormsSource( $bus ) )->register();
 		}
 	}
 

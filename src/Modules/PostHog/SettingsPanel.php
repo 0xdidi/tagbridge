@@ -289,6 +289,13 @@ final class SettingsPanel {
 						__( 'Capture when a new account is created.', 'tagbridge' ),
 						! empty( $server['user_registered'] )
 					);
+					$this->row(
+						'server_events',
+						'form_submitted',
+						__( 'Form submitted', 'tagbridge' ),
+						__( 'Contact Form 7, WPForms, or Gravity Forms submission.', 'tagbridge' ),
+						! empty( $server['form_submitted'] )
+					);
 
 					if ( $woo_active ) {
 						$this->row(
@@ -307,6 +314,13 @@ final class SettingsPanel {
 						);
 						$this->row(
 							'server_events',
+							'cart_viewed',
+							__( 'Cart viewed', 'tagbridge' ),
+							__( 'WooCommerce: the cart page was viewed.', 'tagbridge' ),
+							! empty( $server['cart_viewed'] )
+						);
+						$this->row(
+							'server_events',
 							'checkout_started',
 							__( 'Checkout started', 'tagbridge' ),
 							__( 'WooCommerce: a checkout was submitted.', 'tagbridge' ),
@@ -318,6 +332,27 @@ final class SettingsPanel {
 							__( 'Order completed', 'tagbridge' ),
 							__( 'WooCommerce: an order completed, with value and currency.', 'tagbridge' ),
 							! empty( $server['order_completed'] )
+						);
+						$this->row(
+							'server_events',
+							'order_refunded',
+							__( 'Order refunded', 'tagbridge' ),
+							__( 'WooCommerce: a full or partial refund was issued.', 'tagbridge' ),
+							! empty( $server['order_refunded'] )
+						);
+						$this->row(
+							'server_events',
+							'order_cancelled',
+							__( 'Order cancelled', 'tagbridge' ),
+							__( 'WooCommerce: an order was cancelled.', 'tagbridge' ),
+							! empty( $server['order_cancelled'] )
+						);
+						$this->row(
+							'server_events',
+							'payment_failed',
+							__( 'Payment failed', 'tagbridge' ),
+							__( 'WooCommerce: an order payment failed.', 'tagbridge' ),
+							! empty( $server['payment_failed'] )
 						);
 					} else {
 						?>

@@ -178,10 +178,15 @@ final class SettingsPanel {
 					$descriptions = array(
 						Schema::USER_LOGGED_IN        => array( __( 'User logged in', 'tagbridge' ), __( 'WordPress: a user signed in.', 'tagbridge' ) ),
 						Schema::USER_REGISTERED       => array( __( 'User registered', 'tagbridge' ), __( 'WordPress: a new user account was created.', 'tagbridge' ) ),
+						Schema::FORM_SUBMITTED        => array( __( 'Form submitted', 'tagbridge' ), __( 'Forms: Contact Form 7, WPForms, or Gravity Forms submission.', 'tagbridge' ) ),
 						Schema::PRODUCT_VIEWED        => array( __( 'Product viewed', 'tagbridge' ), __( 'WooCommerce: a single product page was viewed.', 'tagbridge' ) ),
 						Schema::PRODUCT_ADDED_TO_CART => array( __( 'Product added to cart', 'tagbridge' ), __( 'WooCommerce: an item was added to the cart.', 'tagbridge' ) ),
+						Schema::CART_VIEWED           => array( __( 'Cart viewed', 'tagbridge' ), __( 'WooCommerce: the cart page was viewed.', 'tagbridge' ) ),
 						Schema::CHECKOUT_STARTED      => array( __( 'Checkout started', 'tagbridge' ), __( 'WooCommerce: a checkout order was submitted.', 'tagbridge' ) ),
 						Schema::ORDER_COMPLETED       => array( __( 'Order completed', 'tagbridge' ), __( 'WooCommerce: an order reached a paid or completed status.', 'tagbridge' ) ),
+						Schema::ORDER_REFUNDED        => array( __( 'Order refunded', 'tagbridge' ), __( 'WooCommerce: a full or partial refund was issued.', 'tagbridge' ) ),
+						Schema::ORDER_CANCELLED       => array( __( 'Order cancelled', 'tagbridge' ), __( 'WooCommerce: an order was cancelled.', 'tagbridge' ) ),
+						Schema::PAYMENT_FAILED        => array( __( 'Payment failed', 'tagbridge' ), __( 'WooCommerce: an order payment failed.', 'tagbridge' ) ),
 					);
 
 					foreach ( Schema::all_events() as $key => $event_name ) {
