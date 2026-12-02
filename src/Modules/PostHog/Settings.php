@@ -51,10 +51,15 @@ final class Settings {
 				'enabled'               => true,
 				'user_logged_in'        => true,
 				'user_registered'       => true,
+				'form_submitted'        => true,
 				'product_viewed'        => true,
 				'product_added_to_cart' => true,
+				'cart_viewed'           => true,
 				'checkout_started'      => true,
 				'order_completed'       => true,
+				'order_refunded'        => true,
+				'order_cancelled'       => true,
+				'payment_failed'        => true,
 			),
 		);
 	}

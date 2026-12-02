@@ -27,6 +27,13 @@ final class Schema {
 	const USER_REGISTERED = 'user_registered';
 
 	/**
+	 * A supported WordPress form was submitted.
+	 *
+	 * @var string
+	 */
+	const FORM_SUBMITTED = 'form_submitted';
+
+	/**
 	 * A WooCommerce product page was viewed.
 	 *
 	 * @var string
@@ -41,6 +48,13 @@ final class Schema {
 	const PRODUCT_ADDED_TO_CART = 'product_added_to_cart';
 
 	/**
+	 * A WooCommerce cart page was viewed.
+	 *
+	 * @var string
+	 */
+	const CART_VIEWED = 'cart_viewed';
+
+	/**
 	 * A WooCommerce checkout was submitted (order created).
 	 *
 	 * @var string
@@ -48,11 +62,32 @@ final class Schema {
 	const CHECKOUT_STARTED = 'checkout_started';
 
 	/**
-	 * A WooCommerce order reached the completed status.
+	 * A WooCommerce order reached a paid or completed status.
 	 *
 	 * @var string
 	 */
 	const ORDER_COMPLETED = 'order_completed';
+
+	/**
+	 * A WooCommerce order was refunded.
+	 *
+	 * @var string
+	 */
+	const ORDER_REFUNDED = 'order_refunded';
+
+	/**
+	 * A WooCommerce order was cancelled.
+	 *
+	 * @var string
+	 */
+	const ORDER_CANCELLED = 'order_cancelled';
+
+	/**
+	 * A WooCommerce order payment failed.
+	 *
+	 * @var string
+	 */
+	const PAYMENT_FAILED = 'payment_failed';
 
 	/**
 	 * Core (non-commerce) event names, keyed by their settings key.
@@ -67,6 +102,17 @@ final class Schema {
 	}
 
 	/**
+	 * Form plugin event names, keyed by their settings key.
+	 *
+	 * @return array<string,string>
+	 */
+	public static function form_events() {
+		return array(
+			'form_submitted' => self::FORM_SUBMITTED,
+		);
+	}
+
+	/**
 	 * WooCommerce event names, keyed by their settings key.
 	 *
 	 * @return array<string,string>
@@ -75,8 +121,12 @@ final class Schema {
 		return array(
 			'product_viewed'        => self::PRODUCT_VIEWED,
 			'product_added_to_cart' => self::PRODUCT_ADDED_TO_CART,
+			'cart_viewed'           => self::CART_VIEWED,
 			'checkout_started'      => self::CHECKOUT_STARTED,
 			'order_completed'       => self::ORDER_COMPLETED,
+			'order_refunded'        => self::ORDER_REFUNDED,
+			'order_cancelled'       => self::ORDER_CANCELLED,
+			'payment_failed'        => self::PAYMENT_FAILED,
 		);
 	}
 
@@ -86,7 +136,7 @@ final class Schema {
 	 * @return array<string,string>
 	 */
 	public static function all_events() {
-		return array_merge( self::core_events(), self::woo_events() );
+		return array_merge( self::core_events(), self::form_events(), self::woo_events() );
 	}
 
 	/**
