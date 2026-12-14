@@ -83,7 +83,8 @@ final class GlobalSettingsTest extends TestCase {
 		);
 
 		$this->assertSame( array( 'administrator', 'editor' ), $sanitized['excluded_roles'] );
-		$this->assertSame( Policy::CONSENT_OFF, $sanitized['consent_mode'] );
+		// Invalid input keeps the current mode instead of downgrading to Off.
+		$this->assertSame( Policy::CONSENT_REQUIRE, $sanitized['consent_mode'] );
 		$this->assertFalse( $sanitized['respect_dnt'] );
 
 		$cleared = GlobalSettings::sanitize(
@@ -136,5 +137,41 @@ final class GlobalSettingsTest extends TestCase {
 		$this->assertSame( array( 'posthog' => true ), $saved_option['value']['modules'] );
 		$this->assertSame( array( 'project_api_key' => 'phc_existing' ), $saved_option['value']['posthog'] );
 		$this->assertSame( array( 'administrator' ), $saved_option['value']['global']['excluded_roles'] );
+	}
+
+	public function test_stored_invalid_consent_mode_fails_closed() {
+		Functions\when( 'get_option' )->justReturn(
+			array( 'global' => array( 'consent_mode' => 'corrupted' ) )
+		);
+		$this->assertSame( Policy::CONSENT_REQUIRE, GlobalSettings::consent_mode() );
+	}
+
+	public function test_persist_disables_autoload_and_migration_marks_existing_option() {
+		$stored = array( 'posthog' => array( 'project_api_key' => 'phc_secret' ) );
+		Functions\when( 'get_option' )->alias(
+			function () use ( &$stored ) {
+				return $stored;
+			}
+		);
+		$autoload_args = array();
+		Functions\when( 'update_option' )->alias(
+			function ( $key, $value, $autoload = null ) use ( &$stored, &$autoload_args ) {
+				$autoload_args[] = $autoload;
+				$stored          = $value;
+				return true;
+			}
+		);
+
+		Options::maybe_migrate_autoload();
+		$this->assertSame( array( false ), $autoload_args );
+		$this->assertSame( 1, $stored['_autoload_migrated'] );
+
+		// Second call is a no-op once migrated.
+		Options::maybe_migrate_autoload();
+		$this->assertCount( 1, $autoload_args );
+
+		Options::save_module_data( 'ga4', array( 'api_secret' => 'sec' ) );
+		$this->assertSame( array( false, false ), $autoload_args );
+		$this->assertSame( 'phc_secret', $stored['posthog']['project_api_key'] );
 	}
 }

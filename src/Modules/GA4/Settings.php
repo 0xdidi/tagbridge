@@ -158,8 +158,16 @@ final class Settings {
 			$current['measurement_id'] = strtoupper( trim( sanitize_text_field( wp_unslash( $input['measurement_id'] ) ) ) );
 		}
 
-		if ( isset( $input['api_secret'] ) ) {
-			$current['api_secret'] = trim( sanitize_text_field( wp_unslash( $input['api_secret'] ) ) );
+		if ( ! empty( $input['api_secret_clear'] ) ) {
+			$current['api_secret'] = '';
+		} elseif ( isset( $input['api_secret'] ) && is_string( $input['api_secret'] ) ) {
+			// Blank means "keep the saved secret" (never echoed into the
+			// form). Strip only control characters; sanitize_text_field()
+			// would mangle secrets containing %-encoded sequences.
+			$secret = trim( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', wp_unslash( $input['api_secret'] ) ) );
+			if ( '' !== $secret ) {
+				$current['api_secret'] = $secret;
+			}
 		}
 
 		if ( isset( $input['client'] ) && is_array( $input['client'] ) ) {

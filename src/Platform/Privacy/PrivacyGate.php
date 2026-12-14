@@ -46,14 +46,15 @@ final class PrivacyGate {
 	/**
 	 * Whether the current visitor has granted consent for a category.
 	 *
-	 * Defaults to true when the WP Consent API is not installed.
+	 * False when the WP Consent API is not installed: absence of a consent
+	 * provider is not consent. Callers in Off mode do not consult this.
 	 *
 	 * @param string $category Consent category slug.
 	 * @return bool
 	 */
 	public static function has_consent( $category ) {
 		if ( ! self::is_consent_api_active() || ! function_exists( 'wp_has_consent' ) ) {
-			return true;
+			return false;
 		}
 		return (bool) wp_has_consent( (string) $category );
 	}
@@ -108,8 +109,15 @@ final class PrivacyGate {
 	 * @return string[]
 	 */
 	public static function denied_consent_categories() {
-		if ( Policy::CONSENT_OFF === GlobalSettings::consent_mode() || ! self::is_consent_api_active() ) {
+		if ( Policy::CONSENT_OFF === GlobalSettings::consent_mode() ) {
 			return array();
+		}
+
+		if ( ! self::is_consent_api_active() ) {
+			// No consent provider: nothing has been granted, so every
+			// category snapshots as denied (Require blocks, Cookieless
+			// stays cookieless) instead of assuming consent.
+			return ConsentCategory::all();
 		}
 
 		$denied = array();
@@ -144,7 +152,7 @@ final class PrivacyGate {
 			);
 		} else {
 			$api_active  = self::is_consent_api_active();
-			$has_consent = ( $api_active && function_exists( 'wp_has_consent' ) ) ? (bool) wp_has_consent( (string) $category ) : true;
+			$has_consent = ( $api_active && function_exists( 'wp_has_consent' ) ) ? (bool) wp_has_consent( (string) $category ) : false;
 			$eval        = Policy::evaluate_consent(
 				GlobalSettings::consent_mode(),
 				$api_active,

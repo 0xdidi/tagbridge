@@ -7,34 +7,34 @@
 }
 
 .tagbridge-wrap {
-		--hp-ink: #23251d;
-	--hp-ink-soft: #4d4f46;
-	--hp-ink-faint: #74766c;
-	--hp-canvas: #ffffff;
-	--hp-canvas-soft: #fbfaf6;
-	--hp-border: #e6e3d8;
-	--hp-border-strong: #c9c5b5;
-	--hp-accent: #f7a501;
-	--hp-accent-hover: #e59800;
-	--hp-accent-ink: #23251d;
-	--hp-brand-red: #f54e00; 	--hp-success: #2f8a4e;
-	--hp-success-soft: #eaf5ee;
-	--hp-warning: #b8860b;
-	--hp-error: #c0392b;
-	--hp-error-soft: #fbecea;
+		--tb-ink: #23251d;
+	--tb-ink-soft: #4d4f46;
+	--tb-ink-faint: #74766c;
+	--tb-canvas: #ffffff;
+	--tb-canvas-soft: #fbfaf6;
+	--tb-border: #e6e3d8;
+	--tb-border-strong: #c9c5b5;
+	--tb-accent: #f7a501;
+	--tb-accent-hover: #e59800;
+	--tb-accent-ink: #23251d;
+	--tb-brand-red: #f54e00; 	--tb-success: #2f8a4e;
+	--tb-success-soft: #eaf5ee;
+	--tb-warning: #b8860b;
+	--tb-error: #c0392b;
+	--tb-error-soft: #fbecea;
 
-		--hp-font-title: "Tagbridge Sora", ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", Quicksand, Nunito, "Segoe UI", system-ui, sans-serif;
-	--hp-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+		--tb-font-title: "Tagbridge Sora", ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", Quicksand, Nunito, "Segoe UI", system-ui, sans-serif;
+	--tb-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
-		--hp-radius: 10px;
-	--hp-radius-sm: 6px;
-	--hp-shadow-card: 0 1px 2px rgba(35, 37, 29, 0.04);
-	--hp-ease: cubic-bezier(0.22, 1, 0.36, 1);
-	--hp-dur: 0.18s;
+		--tb-radius: 10px;
+	--tb-radius-sm: 6px;
+	--tb-shadow-card: 0 1px 2px rgba(35, 37, 29, 0.04);
+	--tb-ease: cubic-bezier(0.22, 1, 0.36, 1);
+	--tb-dur: 0.18s;
 
 	max-width: none;
 	margin-right: 20px;
-	color: var(--hp-ink-soft);
+	color: var(--tb-ink-soft);
 }
 
 .tagbridge-hero {
@@ -45,10 +45,10 @@
 	flex-wrap: wrap;
 	margin: 16px 0 0;
 	padding: 20px 24px;
-	border-radius: var(--hp-radius);
-	background: var(--hp-accent);
-	color: var(--hp-accent-ink);
-	box-shadow: var(--hp-shadow-card);
+	border-radius: var(--tb-radius);
+	background: var(--tb-accent);
+	color: var(--tb-accent-ink);
+	box-shadow: var(--tb-shadow-card);
 }
 
 .tagbridge-hero__brand {
@@ -61,7 +61,7 @@
 .tagbridge-hero__mark {
 	display: inline-flex;
 	flex: 0 0 auto;
-	color: var(--hp-ink);
+	color: var(--tb-ink);
 }
 
 .tagbridge-hero__mark svg {
@@ -75,12 +75,12 @@
 }
 
 .tagbridge-wordmark {
-	font-family: var(--hp-font-title);
+	font-family: var(--tb-font-title);
 	font-weight: 700;
 	font-size: 28px;
 	line-height: 1.05;
 	letter-spacing: 0.2px;
-	color: var(--hp-ink);
+	color: var(--tb-ink);
 }
 
 .tagbridge-hero__subtitle {
@@ -100,14 +100,14 @@
 .tagbridge-hero__link {
 	font-size: 13px;
 	font-weight: 600;
-	color: var(--hp-ink);
+	color: var(--tb-ink);
 	text-decoration: none;
 	white-space: nowrap;
 }
 
 .tagbridge-hero__link:hover,
 .tagbridge-hero__link:focus {
-	color: var(--hp-ink);
+	color: var(--tb-ink);
 	text-decoration: underline;
 }
 
@@ -121,7 +121,7 @@
 	font-weight: 600;
 	border: 1px solid rgba(35, 37, 29, 0.18);
 	background: rgba(255, 255, 255, 0.65);
-	color: var(--hp-ink);
+	color: var(--tb-ink);
 	white-space: nowrap;
 }
 
@@ -134,9 +134,9 @@
 }
 
 .tagbridge-pill--ok {
-	color: var(--hp-success);
-	border-color: var(--hp-success);
-	background: var(--hp-success-soft);
+	color: var(--tb-success);
+	border-color: var(--tb-success);
+	background: var(--tb-success-soft);
 }
 
 .tagbridge-pill--ok .tagbridge-dot {
@@ -148,7 +148,7 @@
 	flex-wrap: wrap;
 	gap: 4px;
 	margin: 22px 0 18px;
-	border-bottom: 1px solid var(--hp-border);
+	border-bottom: 1px solid var(--tb-border);
 }
 
 .tagbridge-tab {
@@ -158,30 +158,30 @@
 	background: transparent;
 	margin: 0;
 	padding: 10px 16px;
-	font-family: var(--hp-font-title);
+	font-family: var(--tb-font-title);
 	font-weight: 600;
 	font-size: 14px;
-	color: var(--hp-ink-soft);
+	color: var(--tb-ink-soft);
 	border-bottom: 2px solid transparent;
 	margin-bottom: -1px;
-	border-radius: var(--hp-radius-sm) var(--hp-radius-sm) 0 0;
-	transition: color var(--hp-dur) var(--hp-ease), border-color var(--hp-dur) var(--hp-ease), background var(--hp-dur) var(--hp-ease);
+	border-radius: var(--tb-radius-sm) var(--tb-radius-sm) 0 0;
+	transition: color var(--tb-dur) var(--tb-ease), border-color var(--tb-dur) var(--tb-ease), background var(--tb-dur) var(--tb-ease);
 }
 
 .tagbridge-tab:hover,
 .tagbridge-tab:focus {
-	color: var(--hp-ink);
-	background: var(--hp-canvas-soft);
+	color: var(--tb-ink);
+	background: var(--tb-canvas-soft);
 }
 
 .tagbridge-tab:focus-visible {
-	outline: 2px solid var(--hp-accent);
+	outline: 2px solid var(--tb-accent);
 	outline-offset: -2px;
 }
 
 .tagbridge-tab.is-active {
-	color: var(--hp-ink);
-	border-bottom-color: var(--hp-accent);
+	color: var(--tb-ink);
+	border-bottom-color: var(--tb-accent);
 }
 
 .tagbridge-panel[hidden] {
@@ -193,31 +193,31 @@
 }
 
 .tagbridge-flash {
-	border: 1px solid var(--hp-border-strong);
+	border: 1px solid var(--tb-border-strong);
 	border-left-width: 3px;
-	border-radius: var(--hp-radius-sm);
+	border-radius: var(--tb-radius-sm);
 	padding: 12px 14px;
 	margin: 0 0 18px;
-	background: var(--hp-canvas);
-	color: var(--hp-ink);
+	background: var(--tb-canvas);
+	color: var(--tb-ink);
 	font-size: 13px;
 }
 
 .tagbridge-flash--ok {
-	border-left-color: var(--hp-success);
-	background: var(--hp-success-soft);
+	border-left-color: var(--tb-success);
+	background: var(--tb-success-soft);
 }
 
 .tagbridge-flash--error {
-	border-left-color: var(--hp-error);
-	background: var(--hp-error-soft);
+	border-left-color: var(--tb-error);
+	background: var(--tb-error-soft);
 }
 
 .tagbridge-card {
-	background: var(--hp-canvas);
-	border: 1px solid var(--hp-border);
-	border-radius: var(--hp-radius);
-	box-shadow: var(--hp-shadow-card);
+	background: var(--tb-canvas);
+	border: 1px solid var(--tb-border);
+	border-radius: var(--tb-radius);
+	box-shadow: var(--tb-shadow-card);
 	margin: 0 0 16px;
 	overflow: hidden;
 }
@@ -228,14 +228,14 @@
 	justify-content: space-between;
 	gap: 16px;
 	padding: 18px 24px;
-	border-bottom: 1px solid var(--hp-border);
-	background: var(--hp-canvas);
+	border-bottom: 1px solid var(--tb-border);
+	background: var(--tb-canvas);
 }
 
 .tagbridge-card__title {
-	font-family: var(--hp-font-title);
+	font-family: var(--tb-font-title);
 	font-weight: 600;
-	color: var(--hp-ink);
+	color: var(--tb-ink);
 	font-size: 17px;
 	margin: 0;
 	padding: 0;
@@ -246,7 +246,7 @@
 }
 
 .tagbridge-card__lead {
-	color: var(--hp-ink-soft);
+	color: var(--tb-ink-soft);
 	font-size: 13.5px;
 	line-height: 1.5;
 	margin: 12px 0 8px;
@@ -259,7 +259,7 @@
 	gap: 7px;
 	font-size: 13px;
 	font-weight: 600;
-	color: var(--hp-ink-faint);
+	color: var(--tb-ink-faint);
 	white-space: nowrap;
 }
 
@@ -268,15 +268,15 @@
 	width: 9px;
 	height: 9px;
 	border-radius: 50%;
-	background: var(--hp-border-strong);
+	background: var(--tb-border-strong);
 }
 
 .tagbridge-status--ok {
-	color: var(--hp-success);
+	color: var(--tb-success);
 }
 
 .tagbridge-status--ok::before {
-	background: var(--hp-success);
+	background: var(--tb-success);
 }
 
 .tagbridge-field {
@@ -286,34 +286,34 @@
 .tagbridge-label {
 	display: block;
 	font-weight: 600;
-	color: var(--hp-ink);
+	color: var(--tb-ink);
 	font-size: 13px;
 	margin: 0 0 6px;
 }
 
 .tagbridge-input {
-	border: 1px solid var(--hp-border-strong);
-	border-radius: var(--hp-radius-sm);
-	background: var(--hp-canvas);
-	color: var(--hp-ink);
+	border: 1px solid var(--tb-border-strong);
+	border-radius: var(--tb-radius-sm);
+	background: var(--tb-canvas);
+	color: var(--tb-ink);
 	padding: 8px 11px;
 	font-size: 14px;
 }
 
 .tagbridge-input--mono {
-	font-family: var(--hp-font-mono);
+	font-family: var(--tb-font-mono);
 	font-size: 13px;
 }
 
 .tagbridge-input:focus {
-	border-color: var(--hp-accent);
-	outline: 2px solid var(--hp-accent);
+	border-color: var(--tb-accent);
+	outline: 2px solid var(--tb-accent);
 	outline-offset: 1px;
 	box-shadow: none;
 }
 
 .tagbridge-help {
-	color: var(--hp-ink-soft);
+	color: var(--tb-ink-soft);
 	font-size: 13px;
 	margin: 0 0 12px;
 	max-width: 64ch;
@@ -322,7 +322,7 @@
 .tagbridge-help--field {
 	margin: 4px 0 0;
 	font-size: 12px;
-	color: var(--hp-ink-faint);
+	color: var(--tb-ink-faint);
 }
 
 .tagbridge-row {
@@ -332,9 +332,9 @@
 	gap: 18px;
 	padding: 15px 24px;
 	margin: 0 -24px;
-	border-top: 1px solid var(--hp-border);
+	border-top: 1px solid var(--tb-border);
 	cursor: pointer;
-	transition: background var(--hp-dur) var(--hp-ease);
+	transition: background var(--tb-dur) var(--tb-ease);
 }
 
 .tagbridge-row:first-of-type {
@@ -343,7 +343,7 @@
 
 .tagbridge-row:hover,
 .tagbridge-row:focus-within {
-	background: var(--hp-canvas-soft);
+	background: var(--tb-canvas-soft);
 }
 
 .tagbridge-row--static,
@@ -359,7 +359,7 @@
 .tagbridge-row__label {
 	display: block;
 	font-weight: 600;
-	color: var(--hp-ink);
+	color: var(--tb-ink);
 	font-size: 13px;
 }
 
@@ -389,9 +389,9 @@
 	width: 40px;
 	height: 23px;
 	border-radius: 999px;
-	background: var(--hp-canvas);
-	border: 1px solid var(--hp-border-strong);
-	transition: background var(--hp-dur) var(--hp-ease), border-color var(--hp-dur) var(--hp-ease);
+	background: var(--tb-canvas);
+	border: 1px solid var(--tb-border-strong);
+	transition: background var(--tb-dur) var(--tb-ease), border-color var(--tb-dur) var(--tb-ease);
 }
 
 .tagbridge-switch__thumb {
@@ -402,23 +402,23 @@
 	height: 17px;
 	border-radius: 50%;
 	background: #fff;
-	border: 1px solid var(--hp-border-strong);
+	border: 1px solid var(--tb-border-strong);
 	box-shadow: 0 1px 1px rgba(35, 37, 29, 0.12);
-	transition: transform var(--hp-dur) var(--hp-ease);
+	transition: transform var(--tb-dur) var(--tb-ease);
 }
 
 .tagbridge-switch__input:checked + .tagbridge-switch__track {
-	background: var(--hp-accent);
-	border-color: var(--hp-accent);
+	background: var(--tb-accent);
+	border-color: var(--tb-accent);
 }
 
 .tagbridge-switch__input:checked + .tagbridge-switch__track .tagbridge-switch__thumb {
 	transform: translateX(17px);
-	border-color: var(--hp-accent);
+	border-color: var(--tb-accent);
 }
 
 .tagbridge-switch__input:focus-visible + .tagbridge-switch__track {
-	outline: 2px solid var(--hp-accent);
+	outline: 2px solid var(--tb-accent);
 	outline-offset: 2px;
 }
 
@@ -440,10 +440,10 @@
 }
 
 .tagbridge-btn.button-primary {
-	background: var(--hp-accent);
-	border-color: var(--hp-accent);
-	color: var(--hp-accent-ink);
-	font-family: var(--hp-font-title);
+	background: var(--tb-accent);
+	border-color: var(--tb-accent);
+	color: var(--tb-accent-ink);
+	font-family: var(--tb-font-title);
 	font-weight: 600;
 	text-shadow: none;
 	box-shadow: none;
@@ -451,19 +451,19 @@
 
 .tagbridge-btn.button-primary:hover,
 .tagbridge-btn.button-primary:focus {
-	background: var(--hp-accent-hover);
-	border-color: var(--hp-accent-hover);
-	color: var(--hp-accent-ink);
+	background: var(--tb-accent-hover);
+	border-color: var(--tb-accent-hover);
+	color: var(--tb-accent-ink);
 }
 
 .tagbridge-btn.button-primary:focus {
-	outline: 2px solid var(--hp-ink);
+	outline: 2px solid var(--tb-ink);
 	outline-offset: 1px;
 }
 
 .tagbridge-actionbar__note {
 	font-size: 12px;
-	color: var(--hp-ink-faint);
+	color: var(--tb-ink-faint);
 }
 
 .tagbridge-nav {
@@ -471,7 +471,7 @@
 	flex-wrap: wrap;
 	gap: 6px;
 	margin: 16px 0 20px;
-	border-bottom: 1px solid var(--hp-border);
+	border-bottom: 1px solid var(--tb-border);
 }
 
 .tagbridge-nav__link {
@@ -479,26 +479,26 @@
 	align-items: center;
 	padding: 10px 16px;
 	margin-bottom: -1px;
-	font-family: var(--hp-font-title);
+	font-family: var(--tb-font-title);
 	font-weight: 600;
 	font-size: 14px;
-	color: var(--hp-ink-soft);
+	color: var(--tb-ink-soft);
 	text-decoration: none;
 	border-bottom: 2px solid transparent;
-	border-radius: var(--hp-radius-sm) var(--hp-radius-sm) 0 0;
-	transition: color var(--hp-dur) var(--hp-ease), border-color var(--hp-dur) var(--hp-ease), background var(--hp-dur) var(--hp-ease);
+	border-radius: var(--tb-radius-sm) var(--tb-radius-sm) 0 0;
+	transition: color var(--tb-dur) var(--tb-ease), border-color var(--tb-dur) var(--tb-ease), background var(--tb-dur) var(--tb-ease);
 }
 
 .tagbridge-nav__link:hover,
 .tagbridge-nav__link:focus {
-	color: var(--hp-ink);
-	background: var(--hp-canvas-soft);
+	color: var(--tb-ink);
+	background: var(--tb-canvas-soft);
 	box-shadow: none;
 }
 
 .tagbridge-nav__link.is-active {
-	color: var(--hp-ink);
-	border-bottom-color: var(--hp-accent);
+	color: var(--tb-ink);
+	border-bottom-color: var(--tb-accent);
 }
 
 .tagbridge-hub {
@@ -510,10 +510,10 @@
 .tagbridge-integration {
 	display: flex;
 	flex-direction: column;
-	background: var(--hp-canvas);
-	border: 1px solid var(--hp-border);
-	border-radius: var(--hp-radius);
-	box-shadow: var(--hp-shadow-card);
+	background: var(--tb-canvas);
+	border: 1px solid var(--tb-border);
+	border-radius: var(--tb-radius);
+	box-shadow: var(--tb-shadow-card);
 	overflow: hidden;
 }
 
@@ -526,8 +526,8 @@
 	align-items: center;
 	gap: 12px;
 	padding: 18px 20px 14px;
-	border-bottom: 1px solid var(--hp-border);
-	background: var(--hp-canvas-soft);
+	border-bottom: 1px solid var(--tb-border);
+	background: var(--tb-canvas-soft);
 }
 
 .tagbridge-integration__titles {
@@ -540,11 +540,11 @@
 }
 
 .tagbridge-integration__name {
-	font-family: var(--hp-font-title);
+	font-family: var(--tb-font-title);
 	font-weight: 700;
 	font-size: 17px;
 	line-height: 1.2;
-	color: var(--hp-ink);
+	color: var(--tb-ink);
 	margin: 0;
 	padding: 0;
 }
@@ -558,9 +558,9 @@
 	font-size: 11px;
 	font-weight: 600;
 	line-height: 1.4;
-	color: var(--hp-ink-soft);
-	background: var(--hp-canvas);
-	border: 1px solid var(--hp-border);
+	color: var(--tb-ink-soft);
+	background: var(--tb-canvas);
+	border: 1px solid var(--tb-border);
 }
 
 .tagbridge-integration__desc {
@@ -569,7 +569,7 @@
 	padding: 16px 20px;
 	font-size: 13px;
 	line-height: 1.5;
-	color: var(--hp-ink-soft);
+	color: var(--tb-ink-soft);
 }
 
 .tagbridge-integration__foot {
@@ -578,28 +578,28 @@
 	justify-content: space-between;
 	gap: 12px;
 	padding: 12px 20px;
-	border-top: 1px solid var(--hp-border);
-	background: var(--hp-canvas);
+	border-top: 1px solid var(--tb-border);
+	background: var(--tb-canvas);
 }
 
 .tagbridge-btn-secondary.button-secondary {
-	border-color: var(--hp-border-strong);
-	color: var(--hp-ink);
-	background: var(--hp-canvas);
+	border-color: var(--tb-border-strong);
+	color: var(--tb-ink);
+	background: var(--tb-canvas);
 	font-weight: 600;
 }
 
 .tagbridge-btn-secondary.button-secondary:hover,
 .tagbridge-btn-secondary.button-secondary:focus {
-	border-color: var(--hp-ink);
-	color: var(--hp-ink);
-	background: var(--hp-canvas-soft);
+	border-color: var(--tb-ink);
+	color: var(--tb-ink);
+	background: var(--tb-canvas-soft);
 }
 
 .tagbridge-hub__meta {
 	margin: 16px 0 0;
 	font-size: 12px;
-	color: var(--hp-ink-faint);
+	color: var(--tb-ink-faint);
 }
 
 .tagbridge-toggle-form {
@@ -610,30 +610,30 @@
 }
 
 .tagbridge-section-title {
-	font-family: var(--hp-font-title);
+	font-family: var(--tb-font-title);
 	font-weight: 700;
 	font-size: 19px;
 	line-height: 1.2;
-	color: var(--hp-ink);
+	color: var(--tb-ink);
 	margin: 28px 0 4px;
 }
 
 .tagbridge-section-lead {
 	font-size: 13px;
-	color: var(--hp-ink-soft);
+	color: var(--tb-ink-soft);
 	margin: 0 0 16px;
 	max-width: 68ch;
 }
 
 .tagbridge-integration--upcoming .tagbridge-integration__head {
-	background: var(--hp-canvas);
+	background: var(--tb-canvas);
 }
 
 .tagbridge-badge--soon {
 	margin-left: auto;
 	white-space: nowrap;
-	background: var(--hp-canvas-soft);
-	color: var(--hp-ink-soft);
+	background: var(--tb-canvas-soft);
+	color: var(--tb-ink-soft);
 }
 
 .tagbridge-notify-form {
@@ -641,17 +641,17 @@
 }
 
 .tagbridge-btn-notify-active.button-secondary {
-	border-color: var(--hp-success);
-	color: var(--hp-success);
-	background: var(--hp-success-soft);
+	border-color: var(--tb-success);
+	color: var(--tb-success);
+	background: var(--tb-success-soft);
 	font-weight: 600;
 }
 
 .tagbridge-btn-notify-active.button-secondary:hover,
 .tagbridge-btn-notify-active.button-secondary:focus {
-	border-color: var(--hp-success);
-	color: var(--hp-success);
-	background: var(--hp-success-soft);
+	border-color: var(--tb-success);
+	color: var(--tb-success);
+	background: var(--tb-success-soft);
 }
 
 .tagbridge-detail-bar {
@@ -664,13 +664,13 @@
 	gap: 6px;
 	font-size: 13px;
 	font-weight: 600;
-	color: var(--hp-ink-soft);
+	color: var(--tb-ink-soft);
 	text-decoration: none;
 }
 
 .tagbridge-back:hover,
 .tagbridge-back:focus {
-	color: var(--hp-ink);
+	color: var(--tb-ink);
 	text-decoration: underline;
 }
 
@@ -683,10 +683,10 @@
 
 .tagbridge-banner {
 	padding: 12px 24px;
-	border-bottom: 1px solid var(--hp-border);
-	background: var(--hp-canvas-soft);
+	border-bottom: 1px solid var(--tb-border);
+	background: var(--tb-canvas-soft);
 	font-size: 13px;
-	color: var(--hp-ink-soft);
+	color: var(--tb-ink-soft);
 }
 
 .tagbridge-actionbar--inset {
@@ -707,21 +707,21 @@
 	justify-content: space-between;
 	gap: 12px;
 	padding: 10px 14px;
-	border: 1px solid var(--hp-border);
-	border-radius: var(--hp-radius-sm);
-	background: var(--hp-canvas-soft);
+	border: 1px solid var(--tb-border);
+	border-radius: var(--tb-radius-sm);
+	background: var(--tb-canvas-soft);
 	cursor: pointer;
 }
 
 .tagbridge-role-item:hover,
 .tagbridge-role-item:focus-within {
-	border-color: var(--hp-border-strong);
+	border-color: var(--tb-border-strong);
 }
 
 .tagbridge-role-item__name {
 	font-size: 13px;
 	font-weight: 600;
-	color: var(--hp-ink);
+	color: var(--tb-ink);
 }
 
 .tagbridge-source-row {
@@ -731,7 +731,7 @@
 	gap: 16px;
 	padding: 14px 24px;
 	margin: 0 -24px;
-	border-top: 1px solid var(--hp-border);
+	border-top: 1px solid var(--tb-border);
 }
 
 .tagbridge-source-row:first-of-type {
@@ -739,10 +739,10 @@
 }
 
 .tagbridge-module {
-	background: var(--hp-canvas);
-	border: 1px solid var(--hp-border);
-	border-radius: var(--hp-radius);
-	box-shadow: var(--hp-shadow-card);
+	background: var(--tb-canvas);
+	border: 1px solid var(--tb-border);
+	border-radius: var(--tb-radius);
+	box-shadow: var(--tb-shadow-card);
 	margin: 0 0 20px;
 	overflow: hidden;
 }
@@ -752,8 +752,8 @@
 	align-items: center;
 	gap: 14px;
 	padding: 18px 24px;
-	border-bottom: 1px solid var(--hp-border);
-	background: var(--hp-canvas-soft);
+	border-bottom: 1px solid var(--tb-border);
+	background: var(--tb-canvas-soft);
 }
 
 .tagbridge-module__icon.dashicons {
@@ -762,7 +762,7 @@
 	height: 28px;
 	font-size: 28px;
 	line-height: 1;
-	color: var(--hp-ink);
+	color: var(--tb-ink);
 }
 
 .tagbridge-module__icon--img {
@@ -774,8 +774,8 @@
 	justify-content: center;
 	padding: 6px;
 	box-sizing: border-box;
-	background: var(--hp-canvas);
-	border: 1px solid var(--hp-border);
+	background: var(--tb-canvas);
+	border: 1px solid var(--tb-border);
 	border-radius: 8px;
 }
 
@@ -798,17 +798,17 @@
 	align-items: center;
 	gap: 8px;
 	flex-wrap: wrap;
-	font-family: var(--hp-font-title);
+	font-family: var(--tb-font-title);
 	font-weight: 700;
 	font-size: 18px;
 	line-height: 1.2;
-	color: var(--hp-ink);
+	color: var(--tb-ink);
 }
 
 .tagbridge-module__desc {
 	margin-top: 2px;
 	font-size: 13px;
-	color: var(--hp-ink-soft);
+	color: var(--tb-ink-soft);
 }
 
 .tagbridge-module__toggle {
@@ -820,7 +820,7 @@
 }
 
 .tagbridge-module__body .tagbridge-card {
-	border-color: var(--hp-border);
+	border-color: var(--tb-border);
 }
 
 @media screen and (max-width: 782px) {

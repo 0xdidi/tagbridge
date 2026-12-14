@@ -128,7 +128,7 @@ final class Resolver {
 		}
 
 		$distinct_id = $decoded['distinct_id'];
-		if ( ! is_string( $distinct_id ) || '' === $distinct_id ) {
+		if ( ! self::is_valid_anonymous_id( $distinct_id ) ) {
 			return null;
 		}
 
@@ -167,6 +167,33 @@ final class Resolver {
 		}
 
 		return $sesid[1];
+	}
+
+	/**
+	 * Whether a cookie-supplied distinct id is a plausible anonymous id.
+	 *
+	 * The posthog-js cookie is visitor-controlled, so its distinct id must
+	 * never be trusted blindly: aliasing it into a logged-in person would
+	 * let anyone merge arbitrary (including another user's wp_<hmac>) ids
+	 * into their own profile. Accept only a conservative id shape and
+	 * refuse identified/internal prefixes outright.
+	 *
+	 * @param mixed $distinct_id Candidate distinct id.
+	 * @return bool
+	 */
+	public static function is_valid_anonymous_id( $distinct_id ) {
+		if ( ! is_string( $distinct_id ) || '' === $distinct_id || strlen( $distinct_id ) > 200 ) {
+			return false;
+		}
+		if ( self::is_user_id( $distinct_id ) ) {
+			return false;
+		}
+		foreach ( array( 'wc_order_', 'wc_sess_' ) as $internal_prefix ) {
+			if ( 0 === strpos( $distinct_id, $internal_prefix ) ) {
+				return false;
+			}
+		}
+		return 1 === preg_match( '/^[A-Za-z0-9][A-Za-z0-9._:\-]*$/', $distinct_id );
 	}
 
 	/**

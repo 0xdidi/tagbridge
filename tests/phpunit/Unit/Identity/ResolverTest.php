@@ -128,4 +128,13 @@ final class ResolverTest extends TestCase {
 		$this->assertFalse( Resolver::is_user_id( '0190-anon' ) );
 		$this->assertFalse( Resolver::is_user_id( 'wc_order_55' ) );
 	}
+
+	public function test_parse_distinct_id_rejects_identified_and_malformed_ids() {
+		$this->assertNull( Resolver::parse_distinct_id( '{"distinct_id":"wp_abc123"}' ) );
+		$this->assertNull( Resolver::parse_distinct_id( '{"distinct_id":"wc_order_42"}' ) );
+		$this->assertNull( Resolver::parse_distinct_id( '{"distinct_id":"has space"}' ) );
+		$this->assertNull( Resolver::parse_distinct_id( '{"distinct_id":"<script>"}' ) );
+		$this->assertFalse( Resolver::is_valid_anonymous_id( 'wp_' . str_repeat( 'a', 64 ) ) );
+		$this->assertTrue( Resolver::is_valid_anonymous_id( '0190a1b2-3c4d-7e5f-8a9b-0c1d2e3f4a5b' ) );
+	}
 }

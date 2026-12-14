@@ -9,6 +9,9 @@ namespace Tagbridge\Platform\Events\Sources;
 
 use Tagbridge\Core\Events\Event;
 use Tagbridge\Core\Events\Schema;
+use Tagbridge\Core\Privacy\ConsentCategory;
+use Tagbridge\Core\Privacy\Policy;
+use Tagbridge\Platform\Settings\GlobalSettings;
 use Tagbridge\Platform\Events\EventBus;
 use Tagbridge\Platform\Privacy\PrivacyGate;
 
@@ -51,6 +54,24 @@ final class WooCommerceSource {
 	 * @var string
 	 */
 	const ORDER_DENIED_CONSENT_META = '_tagbridge_denied_consent';
+
+	/**
+	 * Order meta marking that a consent snapshot was taken at checkout.
+	 *
+	 * Distinguishes "snapshot taken, nothing denied" from "no snapshot"
+	 * (admin/API/renewal/imported/pre-plugin orders), which must not be
+	 * treated as consented in Require/Cookieless modes.
+	 *
+	 * @var string
+	 */
+	const ORDER_CONSENT_SNAPSHOT_META = '_tagbridge_consent_snapshot';
+
+	/**
+	 * Seconds a pending idempotency claim blocks a duplicate dispatch.
+	 *
+	 * @var int
+	 */
+	const CLAIM_TTL = 300;
 
 	/**
 	 * Shared event bus.
@@ -290,9 +311,8 @@ final class WooCommerceSource {
 		}
 
 		$denied_consent = PrivacyGate::denied_consent_categories();
-		if ( ! empty( $denied_consent ) ) {
-			$order->update_meta_data( self::ORDER_DENIED_CONSENT_META, $denied_consent );
-		}
+		$order->update_meta_data( self::ORDER_DENIED_CONSENT_META, $denied_consent );
+		$order->update_meta_data( self::ORDER_CONSENT_SNAPSHOT_META, '1' );
 
 		/**
 		 * Allow integration modules to persist attribution or identity metadata on the order at checkout.
@@ -433,9 +453,10 @@ final class WooCommerceSource {
 	 * @param array<string,mixed> $extra_properties Optional extra properties.
 	 * @param string              $idempotency_meta Optional order meta key for deduplication.
 	 * @return void
+	 * @throws \Throwable Re-thrown from the EventBus after releasing the claim.
 	 */
 	private function dispatch_order_lifecycle( $event_name, $order, array $extra_properties = array(), $idempotency_meta = '' ) {
-		if ( '' !== $idempotency_meta && $order->get_meta( $idempotency_meta ) ) {
+		if ( '' !== $idempotency_meta && ! $this->claim_idempotency( $order, $idempotency_meta ) ) {
 			return;
 		}
 
@@ -449,32 +470,122 @@ final class WooCommerceSource {
 		}
 
 		if ( $excluded ) {
+			$this->release_idempotency( $order, $idempotency_meta );
 			return;
 		}
 
-		if ( '' !== $idempotency_meta ) {
-			$order->update_meta_data( $idempotency_meta, (string) time() );
-			$order->save();
-		}
-
-		$denied_consent = $order->get_meta( self::ORDER_DENIED_CONSENT_META );
+		$denied_consent = $this->snapshot_denied_categories( $order );
 		$properties     = array_merge( $this->order_properties( $order ), $extra_properties );
 
-		$this->bus->dispatch(
-			new Event(
-				$event_name,
-				$properties,
-				array(
-					'source'                    => 'woocommerce',
-					'order_id'                  => (int) $order->get_id(),
-					'order'                     => $order,
-					'user_id'                   => $customer_id,
-					'skip_session_consent'      => true,
-					'denied_consent_categories' => is_array( $denied_consent ) ? $denied_consent : array(),
-					'excluded'                  => false,
+		try {
+			$accepted = $this->bus->dispatch(
+				new Event(
+					$event_name,
+					$properties,
+					array(
+						'source'                    => 'woocommerce',
+						'order_id'                  => (int) $order->get_id(),
+						'order'                     => $order,
+						'user_id'                   => $customer_id,
+						'skip_session_consent'      => true,
+						'denied_consent_categories' => $denied_consent,
+						'excluded'                  => false,
+					)
 				)
-			)
-		);
+			);
+		} catch ( \Throwable $e ) {
+			$this->release_idempotency( $order, $idempotency_meta );
+			throw $e;
+		}
+
+		if ( '' !== $idempotency_meta ) {
+			if ( $accepted > 0 ) {
+				// Mark tracked only after at least one subscriber accepted
+				// the event, so a denied/unconfigured/failed delivery can
+				// be retried instead of being permanently lost.
+				$order->update_meta_data( $idempotency_meta, (string) time() );
+				$order->save();
+			} else {
+				$this->release_idempotency( $order, $idempotency_meta );
+			}
+		}
+	}
+
+	/**
+	 * Denied consent categories for an order, failing closed with no snapshot.
+	 *
+	 * Orders that never went through checkout snapshotting (admin-created,
+	 * API, subscription renewal, imported, pre-plugin) have no consent
+	 * evidence. In Require/Cookieless mode every category counts as denied
+	 * for them; only Off mode tracks them unconditionally.
+	 *
+	 * @param object $order WC_Order instance.
+	 * @return string[]
+	 */
+	private function snapshot_denied_categories( $order ) {
+		$denied = $order->get_meta( self::ORDER_DENIED_CONSENT_META );
+		$denied = is_array( $denied ) ? array_values( array_filter( array_map( 'strval', $denied ) ) ) : array();
+
+		$has_snapshot = '1' === (string) $order->get_meta( self::ORDER_CONSENT_SNAPSHOT_META )
+			|| '' !== (string) $order->get_meta( self::ORDER_CHECKOUT_TRACKED_META )
+			|| ! empty( $denied );
+
+		if ( ! $has_snapshot && Policy::CONSENT_OFF !== GlobalSettings::consent_mode() ) {
+			return ConsentCategory::all();
+		}
+
+		return $denied;
+	}
+
+	/**
+	 * Claim an idempotency meta key before dispatch to narrow duplicate races.
+	 *
+	 * A completed timestamp means the event was already accepted. A fresh
+	 * "pending:<ts>" claim means a concurrent request (gateway IPN vs
+	 * browser return) is dispatching right now. A stale pending claim is
+	 * reclaimable so a crashed request does not lose the event forever.
+	 * This is check-then-set on order meta, so it narrows rather than
+	 * eliminates the race; deterministic event ids remain the backstop.
+	 *
+	 * @param object $order    WC_Order instance.
+	 * @param string $meta_key Idempotency meta key.
+	 * @return bool True when this request owns the dispatch.
+	 */
+	private function claim_idempotency( $order, $meta_key ) {
+		$existing = (string) $order->get_meta( $meta_key );
+		if ( '' !== $existing ) {
+			if ( 0 === strpos( $existing, 'pending:' ) ) {
+				$claimed_at = (int) substr( $existing, 8 );
+				if ( $claimed_at > 0 && ( time() - $claimed_at ) < self::CLAIM_TTL ) {
+					return false;
+				}
+			} else {
+				return false;
+			}
+		}
+
+		$order->update_meta_data( $meta_key, 'pending:' . time() );
+		$order->save();
+		return true;
+	}
+
+	/**
+	 * Release a pending idempotency claim so the event can be retried.
+	 *
+	 * @param object $order    WC_Order instance.
+	 * @param string $meta_key Idempotency meta key ('' for none).
+	 * @return void
+	 */
+	private function release_idempotency( $order, $meta_key ) {
+		if ( '' === $meta_key ) {
+			return;
+		}
+		if ( method_exists( $order, 'delete_meta_data' ) ) {
+			$order->delete_meta_data( $meta_key );
+		} else {
+			$order->update_meta_data( $meta_key, '' );
+		}
+		$order->save();
 	}
 
 	/**

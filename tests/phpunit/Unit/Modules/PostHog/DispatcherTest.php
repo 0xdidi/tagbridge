@@ -91,7 +91,8 @@ final class DispatcherTest extends TestCase {
 		$cookie_name                      = Resolver::cookie_name( 'phc_key_1' );
 		$_COOKIE[ $cookie_name ]          = rawurlencode( '{"distinct_id":"anon-1","$sesid":[' . ( $now - 1000 ) . ',"0190-sess",' . ( $now - 5000 ) . ']}' );
 		$_SERVER['HTTP_USER_AGENT']       = 'Mozilla/5.0 Test';
-		$_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.55';
+		$_SERVER['HTTP_CF_CONNECTING_IP'] = '8.8.8.55';
+		$_SERVER['REMOTE_ADDR']           = '10.0.0.1'; // Local proxy: forwarding headers trusted.
 
 		Functions\when( 'get_option' )->justReturn(
 			array(
@@ -104,7 +105,7 @@ final class DispatcherTest extends TestCase {
 		$props      = $dispatcher->prepare_properties( 'anon-1', array() );
 
 		$this->assertSame( '0190-sess', $props['$session_id'] );
-		$this->assertSame( '203.0.113.55', $props['$ip'] );
+		$this->assertSame( '8.8.8.55', $props['$ip'] );
 		$this->assertSame( 'Mozilla/5.0 Test', $props['$raw_user_agent'] );
 	}
 }

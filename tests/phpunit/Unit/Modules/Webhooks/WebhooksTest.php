@@ -137,4 +137,43 @@ final class WebhooksTest extends TestCase {
 		$empty = $module->before_save( $module->sanitize( array( 'endpoint_url' => '' ) ) );
 		$this->assertTrue( $empty['ok'] );
 	}
+
+	public function test_secret_sanitize_keeps_blank_and_percent_secrets() {
+		Functions\when( 'get_option' )->justReturn(
+			array(
+				'webhooks' => array(
+					'endpoint_url' => 'https://hooks.example.com/in?sig=%2Fabc%3D',
+					'secret'       => 'whsec_saved%20secret',
+					'events'       => array(),
+				),
+			)
+		);
+		Functions\when( 'esc_url_raw' )->alias(
+			static function ( $url ) {
+				return (string) $url;
+			}
+		);
+
+		// Blank secret field (never echoed back) keeps the saved secret.
+		$kept = Settings::sanitize( array( 'secret' => '' ) );
+		$this->assertSame( 'whsec_saved%20secret', $kept['secret'] );
+
+		// %-containing secrets and signed URLs survive sanitization intact.
+		$replaced = Settings::sanitize(
+			array(
+				'secret'       => 'whsec_new%2Fsecret',
+				'endpoint_url' => 'https://hooks.example.com/in?sig=%2Fabc%3D',
+			)
+		);
+		$this->assertSame( 'whsec_new%2Fsecret', $replaced['secret'] );
+		$this->assertSame( 'https://hooks.example.com/in?sig=%2Fabc%3D', $replaced['endpoint_url'] );
+
+		$cleared = Settings::sanitize(
+			array(
+				'secret'       => '',
+				'secret_clear' => '1',
+			)
+		);
+		$this->assertSame( '', $cleared['secret'] );
+	}
 }
