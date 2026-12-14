@@ -67,19 +67,36 @@ final class PolicyTest extends TestCase {
 			Policy::evaluate_consent( Policy::CONSENT_OFF, true, false )
 		);
 
+		// No consent API: Require fails closed, Cookieless stays cookieless.
+		// Absence of a consent provider must never upgrade to full tracking.
 		$this->assertSame(
 			array(
-				'allowed'    => true,
+				'allowed'    => false,
 				'cookieless' => false,
 			),
 			Policy::evaluate_consent( Policy::CONSENT_REQUIRE, false, false )
 		);
 		$this->assertSame(
 			array(
-				'allowed'    => true,
+				'allowed'    => false,
 				'cookieless' => false,
 			),
+			Policy::evaluate_consent( Policy::CONSENT_REQUIRE, false, true )
+		);
+		$this->assertSame(
+			array(
+				'allowed'    => true,
+				'cookieless' => true,
+			),
 			Policy::evaluate_consent( Policy::CONSENT_COOKIELESS, false, false )
+		);
+		// Unknown/corrupt mode fails closed as Require, never as Off.
+		$this->assertSame(
+			array(
+				'allowed'    => false,
+				'cookieless' => false,
+			),
+			Policy::evaluate_consent( 'bogus_mode', true, false )
 		);
 
 		$this->assertSame(

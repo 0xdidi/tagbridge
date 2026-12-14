@@ -174,6 +174,13 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * @return array{ok:bool,message:string}
 	 */
 	public function before_save( array $sanitized ) {
+		if ( ! empty( $sanitized['_endpoint_url_invalid'] ) ) {
+			return array(
+				'ok'      => false,
+				'message' => __( 'Please enter a valid http:// or https:// endpoint URL.', 'tagbridge' ),
+			);
+		}
+
 		$url = isset( $sanitized['endpoint_url'] ) ? (string) $sanitized['endpoint_url'] : '';
 		if ( '' === $url ) {
 			return array(

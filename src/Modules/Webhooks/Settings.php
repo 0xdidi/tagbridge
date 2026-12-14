@@ -128,18 +128,33 @@ final class Settings {
 	public static function sanitize( array $input ) {
 		$current = self::all();
 
-		if ( isset( $input['endpoint_url'] ) ) {
-			$raw = trim( sanitize_text_field( wp_unslash( $input['endpoint_url'] ) ) );
+		if ( isset( $input['endpoint_url'] ) && is_string( $input['endpoint_url'] ) ) {
+			// Do not run sanitize_text_field() over a URL: it strips %-encoded
+			// octets and mangles signed webhook URLs. esc_url_raw() is the
+			// sanitizer. An invalid URL is never stored raw: it clears the
+			// endpoint and flags the input so before_save() can reject the
+			// save with a clear message instead of silently keeping the old URL.
+			$raw = trim( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', wp_unslash( $input['endpoint_url'] ) ) );
 			if ( '' === $raw ) {
-				$current['endpoint_url'] = '';
+				$current['endpoint_url']          = '';
+				$current['_endpoint_url_invalid'] = false;
 			} else {
-				$escaped                 = esc_url_raw( $raw, array( 'http', 'https' ) );
-				$current['endpoint_url'] = '' !== $escaped ? $escaped : $raw;
+				$escaped                          = esc_url_raw( $raw, array( 'http', 'https' ) );
+				$current['endpoint_url']          = $escaped;
+				$current['_endpoint_url_invalid'] = '' === $escaped;
 			}
 		}
 
-		if ( isset( $input['secret'] ) ) {
-			$current['secret'] = trim( sanitize_text_field( wp_unslash( $input['secret'] ) ) );
+		if ( ! empty( $input['secret_clear'] ) ) {
+			$current['secret'] = '';
+		} elseif ( isset( $input['secret'] ) && is_string( $input['secret'] ) ) {
+			// Blank means "keep the saved secret" (it is never echoed back
+			// into the form). Strip only control characters so secrets
+			// containing % or other punctuation survive intact.
+			$secret = trim( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', wp_unslash( $input['secret'] ) ) );
+			if ( '' !== $secret ) {
+				$current['secret'] = $secret;
+			}
 		}
 
 		if ( isset( $input['events'] ) && is_array( $input['events'] ) ) {

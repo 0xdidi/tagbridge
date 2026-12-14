@@ -166,7 +166,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 
 		$key   = Settings::project_api_key();
 		$host  = Settings::host();
-		$check = Validator::check( $key, $host );
+		$check = Validator::validate( $key, $host );
 
 		if ( empty( $check['ok'] ) ) {
 			$result = array(

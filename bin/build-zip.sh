@@ -5,6 +5,7 @@ set -euo pipefail
 SLUG="tagbridge"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STAGE="$(mktemp -d)"
+trap 'rm -rf "${STAGE}"' EXIT
 DEST="${STAGE}/${SLUG}"
 DIST="${ROOT}/dist"
 
@@ -15,6 +16,7 @@ rm -f "${DIST}/${SLUG}.zip"
 cp "${ROOT}/tagbridge.php"  "${DEST}/"
 cp "${ROOT}/uninstall.php" "${DEST}/"
 cp "${ROOT}/readme.txt"    "${DEST}/"
+cp "${ROOT}/LICENSE"       "${DEST}/"
 cp -R "${ROOT}/src"        "${DEST}/"
 cp -R "${ROOT}/assets"     "${DEST}/"
 cp -R "${ROOT}/languages"  "${DEST}/"
@@ -24,6 +26,9 @@ rm -rf "${DEST}/assets/img"
 cp "${ROOT}/composer.json" "${DEST}/"
 cp "${ROOT}/composer.lock" "${DEST}/"
 ( cd "${DEST}" && composer install --no-dev --optimize-autoloader --no-scripts --no-interaction --quiet )
+# Composer manifests are build inputs, not runtime files. Coming-soon icons
+# stay: the hub renders them for upcoming integrations.
+rm -f "${DEST}/composer.json" "${DEST}/composer.lock"
 
 find "${DEST}" -name ".DS_Store" -delete
 find "${DEST}" -name ".gitkeep" -delete
@@ -43,7 +48,6 @@ find "${DEST}" -depth -name ".*" ! -name "." ! -name ".." -exec rm -rf {} +
 
 ( cd "${STAGE}" && zip -rq "${DIST}/${SLUG}.zip" "${SLUG}" )
 
-rm -rf "${STAGE}"
 
 echo "Done: ${DIST}/${SLUG}.zip"
 ls -lh "${DIST}/${SLUG}.zip"

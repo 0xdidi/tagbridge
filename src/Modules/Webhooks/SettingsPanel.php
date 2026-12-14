@@ -52,7 +52,7 @@ final class SettingsPanel {
 		$configured    = Settings::is_configured();
 		$enabled       = Options::is_module_enabled( $this->id );
 		$endpoint_url  = Settings::endpoint_url();
-		$secret        = Settings::secret();
+		$has_secret    = '' !== Settings::secret();
 		$events        = Settings::events();
 		$last_delivery = Dispatcher::last_delivery();
 		?>
@@ -113,14 +113,20 @@ final class SettingsPanel {
 							id="tagbridge-<?php echo esc_attr( $this->id ); ?>-secret"
 							class="tagbridge-input tagbridge-input--mono regular-text"
 							name="<?php echo esc_attr( $this->field( 'secret' ) ); ?>"
-							value="<?php echo esc_attr( $secret ); ?>"
+							value=""
 							spellcheck="false"
 							autocomplete="new-password"
-							placeholder="whsec_..."
+							placeholder="<?php echo $has_secret ? esc_attr__( 'Saved — leave blank to keep it', 'tagbridge' ) : 'whsec_...'; ?>"
 						/>
 						<p class="tagbridge-help tagbridge-help--field">
-							<?php esc_html_e( 'When set, Tagbridge signs the raw JSON body using HMAC-SHA256 in the X-Tagbridge-Signature header (sha256=...).', 'tagbridge' ); ?>
+							<?php esc_html_e( 'When set, Tagbridge signs the raw JSON body using HMAC-SHA256 in the X-Tagbridge-Signature header (sha256=...). The saved secret is never shown; enter a new one to replace it.', 'tagbridge' ); ?>
 						</p>
+						<?php if ( $has_secret ) : ?>
+							<label class="tagbridge-help tagbridge-help--field">
+								<input type="checkbox" name="<?php echo esc_attr( $this->field( 'secret_clear' ) ); ?>" value="1" />
+								<?php esc_html_e( 'Remove the saved signing secret', 'tagbridge' ); ?>
+							</label>
+						<?php endif; ?>
 					</div>
 				</div>
 			</section>

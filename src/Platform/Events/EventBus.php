@@ -57,7 +57,7 @@ final class EventBus {
 	 * Dispatch a normalized event to all eligible subscribers.
 	 *
 	 * @param Event $event Event to dispatch.
-	 * @return void
+	 * @return int Number of subscribers that accepted the event without throwing.
 	 */
 	public function dispatch( Event $event ) {
 		/**
@@ -76,16 +76,18 @@ final class EventBus {
 		 */
 		$event = apply_filters( 'tagbridge_event', $event );
 		if ( ! $event instanceof Event ) {
-			return;
+			return 0;
 		}
 
 		if ( (bool) $event->context( 'excluded', false ) ) {
-			return;
+			return 0;
 		}
 
 		if ( empty( $this->subscribers ) ) {
-			return;
+			return 0;
 		}
+
+		$accepted = 0;
 
 		$skip_session_consent = (bool) $event->context( 'skip_session_consent', false );
 		$denied_categories    = $event->context( 'denied_consent_categories', array() );
@@ -98,7 +100,9 @@ final class EventBus {
 
 			if ( $skip_session_consent ) {
 				$has_consent = ! in_array( $category, $denied_categories, true );
-				$eval        = Policy::evaluate_consent( $consent_mode, ! $has_consent, $has_consent );
+				// The snapshot is the consent evidence: a category not in
+				// the denied list was granted at snapshot time.
+				$eval = Policy::evaluate_consent( $consent_mode, true, $has_consent );
 			} else {
 				$eval = PrivacyGate::decision( $category, $wp_user );
 			}
@@ -115,10 +119,13 @@ final class EventBus {
 
 			try {
 				$subscriber->handle_event( $scoped_event );
+				++$accepted;
 			} catch ( \Throwable $e ) {
 				$this->log( $subscriber->id() . ' failed on ' . $event->name() . ': ' . $e->getMessage() );
 			}
 		}
+
+		return $accepted;
 	}
 
 	/**

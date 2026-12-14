@@ -55,7 +55,7 @@ final class SettingsPanel {
 		$mp_configured  = Settings::is_mp_configured();
 		$enabled        = Options::is_module_enabled( $this->id );
 		$measurement_id = Settings::measurement_id();
-		$api_secret     = Settings::api_secret();
+		$has_api_secret = '' !== Settings::api_secret();
 		$client         = Settings::client();
 		$server         = Settings::server_events();
 		$last_test      = Dispatcher::last_test();
@@ -117,14 +117,20 @@ final class SettingsPanel {
 							id="tagbridge-<?php echo esc_attr( $this->id ); ?>-secret"
 							class="tagbridge-input tagbridge-input--mono regular-text"
 							name="<?php echo esc_attr( $this->field( 'api_secret' ) ); ?>"
-							value="<?php echo esc_attr( $api_secret ); ?>"
+							value=""
 							spellcheck="false"
 							autocomplete="new-password"
-							placeholder=""
+							placeholder="<?php echo $has_api_secret ? esc_attr__( 'Saved — leave blank to keep it', 'tagbridge' ) : ''; ?>"
 						/>
 						<p class="tagbridge-help tagbridge-help--field">
-							<?php esc_html_e( 'Create under Admin, Data Streams, Measurement Protocol API secrets. Required only for server-side events.', 'tagbridge' ); ?>
+							<?php esc_html_e( 'Create under Admin, Data Streams, Measurement Protocol API secrets. Required only for server-side events. The saved secret is never shown; enter a new one to replace it.', 'tagbridge' ); ?>
 						</p>
+						<?php if ( $has_api_secret ) : ?>
+							<label class="tagbridge-help tagbridge-help--field">
+								<input type="checkbox" name="<?php echo esc_attr( $this->field( 'api_secret_clear' ) ); ?>" value="1" />
+								<?php esc_html_e( 'Remove the saved API secret', 'tagbridge' ); ?>
+							</label>
+						<?php endif; ?>
 					</div>
 				</div>
 			</section>

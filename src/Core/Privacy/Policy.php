@@ -110,7 +110,22 @@ final class Policy {
 	 * @return array{allowed:bool,cookieless:bool}
 	 */
 	public static function evaluate_consent( $mode, $api_available, $has_consent ) {
-		if ( self::CONSENT_OFF === $mode || ! $api_available || $has_consent ) {
+		// Fail closed: an unknown/corrupt mode is treated as Require, never Off.
+		if ( ! self::is_valid_consent_mode( $mode ) ) {
+			$mode = self::CONSENT_REQUIRE;
+		}
+
+		if ( self::CONSENT_OFF === $mode ) {
+			return array(
+				'allowed'    => true,
+				'cookieless' => false,
+			);
+		}
+
+		// Consent can only be granted by an available consent API. When the
+		// API is absent (plugin deactivated/never installed) Require blocks
+		// and Cookieless stays cookieless instead of upgrading to full tracking.
+		if ( $api_available && $has_consent ) {
 			return array(
 				'allowed'    => true,
 				'cookieless' => false,

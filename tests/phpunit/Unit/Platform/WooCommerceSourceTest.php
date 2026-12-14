@@ -120,6 +120,10 @@ final class WooCommerceSourceTest extends TestCase {
 				$this->meta[ $key ] = $value;
 			}
 
+			public function delete_meta_data( $key ) {
+				unset( $this->meta[ $key ] );
+			}
+
 			public function save() {
 				++$this->saves;
 			}
@@ -204,7 +208,8 @@ final class WooCommerceSourceTest extends TestCase {
 
 		$this->assertCount( 1, $events );
 		$this->assertSame( Schema::ORDER_COMPLETED, $events[0]->name() );
-		$this->assertSame( 1, $order->saves );
+		// One save for the pending claim, one for the tracked mark after accept.
+		$this->assertSame( 2, $order->saves );
 		$this->assertNotSame( '', $order->get_meta( WooCommerceSource::ORDER_COMPLETED_TRACKED_META ) );
 	}
 
@@ -390,6 +395,10 @@ final class WooCommerceSourceTest extends TestCase {
 				$this->meta[ $key ] = $value;
 			}
 
+			public function delete_meta_data( $key ) {
+				unset( $this->meta[ $key ] );
+			}
+
 			public function save() {
 			}
 		};
@@ -451,5 +460,89 @@ final class WooCommerceSourceTest extends TestCase {
 		$this->assertSame( 25.0, $events[0]->properties()['refund_amount'] );
 		$this->assertSame( Schema::ORDER_CANCELLED, $events[1]->name() );
 		$this->assertSame( Schema::PAYMENT_FAILED, $events[2]->name() );
+	}
+
+	public function test_order_without_consent_snapshot_is_not_assumed_consented_in_require_mode() {
+		Functions\when( 'get_option' )->justReturn(
+			array(
+				'global' => array(
+					'consent_mode'   => Policy::CONSENT_REQUIRE,
+					'excluded_roles' => array(),
+					'respect_dnt'    => false,
+				),
+			)
+		);
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_has_consent' )->justReturn( true );
+
+		// Admin/API/pre-plugin order: no checkout snapshot meta at all.
+		$order = $this->make_order( 601, 0, 60.00 );
+		Functions\when( 'wc_get_order' )->justReturn( $order );
+
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 601 );
+
+		$this->assertCount( 0, $events );
+		// Not marked tracked: a later retry (e.g. mode change) can still send.
+		$this->assertSame( '', $order->get_meta( WooCommerceSource::ORDER_COMPLETED_TRACKED_META ) );
+	}
+
+	public function test_denied_delivery_is_not_marked_tracked_and_can_retry() {
+		Functions\when( 'get_option' )->justReturn(
+			array(
+				'global' => array(
+					'consent_mode'   => Policy::CONSENT_REQUIRE,
+					'excluded_roles' => array(),
+					'respect_dnt'    => false,
+				),
+			)
+		);
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_has_consent' )->justReturn( false );
+
+		$order = $this->make_order(
+			602,
+			0,
+			60.00,
+			array(
+				WooCommerceSource::ORDER_CONSENT_SNAPSHOT_META => '1',
+				WooCommerceSource::ORDER_DENIED_CONSENT_META   => array( ConsentCategory::STATISTICS ),
+			)
+		);
+		Functions\when( 'wc_get_order' )->justReturn( $order );
+
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 602 );
+		$this->assertCount( 0, $events );
+		$this->assertSame( '', $order->get_meta( WooCommerceSource::ORDER_COMPLETED_TRACKED_META ) );
+	}
+
+	public function test_fresh_pending_claim_blocks_duplicate_dispatch() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_has_consent' )->justReturn( true );
+
+		$order = $this->make_order(
+			603,
+			0,
+			60.00,
+			array( WooCommerceSource::ORDER_COMPLETED_TRACKED_META => 'pending:' . time() )
+		);
+		Functions\when( 'wc_get_order' )->justReturn( $order );
+
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+
+		( new WooCommerceSource( $bus ) )->on_order_completed( 603 );
+		$this->assertCount( 0, $events );
 	}
 }

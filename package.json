@@ -1,12 +1,10 @@
 {
 	"name": "tagbridge",
-	"version": "0.1.0",
+	"version": "0.5.0",
 	"description": "Tagbridge: WordPress plugin development tooling (build + local WordPress env).",
 	"license": "GPL-2.0-or-later",
 	"private": true,
 	"scripts": {
-		"build": "wp-scripts build",
-		"start": "wp-scripts start",
 		"env": "NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--no-network-family-autoselection\" wp-env",
 		"env:start": "NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--no-network-family-autoselection\" wp-env start",
 		"env:stop": "wp-env stop",
@@ -15,7 +13,6 @@
 		"test:php": "wp-env run cli --env-cwd=wp-content/plugins/tagbridge composer test"
 	},
 	"devDependencies": {
-		"@wordpress/env": "^10.0.0",
-		"@wordpress/scripts": "^30.0.0"
+		"@wordpress/env": "^10.0.0"
 	}
 }
