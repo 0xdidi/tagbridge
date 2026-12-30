@@ -84,7 +84,7 @@ final class Onboarding {
 	}
 
 	/**
-	 * Apply a tool selection without overwriting credentials or privacy.
+	 * Apply a tool selection without overwriting credentials or existing privacy settings.
 	 * On a fresh site, selecting nothing leaves every offered module off.
 	 * On a configured site, selection is additive; it cannot disable anything.
 	 *
@@ -99,6 +99,10 @@ final class Onboarding {
 		$selected = array_values( array_intersect( $known, array_filter( $requested, 'is_string' ) ) );
 		$modules  = is_array( $options['modules'] ?? null ) ? $options['modules'] : array();
 		if ( $fresh ) {
+			$options['global'] = array(
+				'consent_mode'     => Policy::CONSENT_REQUIRE,
+				'consent_provider' => 'auto',
+			);
 			foreach ( $known as $id ) {
 				$modules[ $id ] = in_array( $id, $selected, true );
 			}
@@ -148,6 +152,9 @@ final class Onboarding {
 			$target             = admin_url( 'admin.php?page=' . SettingsPage::SLUG . '&view=hub' );
 		} else {
 			wp_die( esc_html__( 'Unknown setup action.', 'tagbridge' ), 400 );
+		}
+		if ( $next !== $options ) {
+			$next['_autoload_migrated'] = 1;
 		}
 		if ( $next !== $options && ! update_option( Options::OPTION_KEY, $next, false ) ) {
 			wp_die( esc_html__( 'Setup could not be saved. Please try again.', 'tagbridge' ), 500 );
@@ -272,7 +279,7 @@ final class Onboarding {
 							<strong><?php echo esc_html( $meta['label'] ); ?></strong>
 							<span><?php echo esc_html( ! $enabled ? __( 'Disabled', 'tagbridge' ) : ( $configured ? __( 'Configured', 'tagbridge' ) : __( 'Needs setup', 'tagbridge' ) ) ); ?></span>
 						</div>
-						<a class="button button-secondary" href="<?php echo esc_url( admin_url( 'admin.php?page=' . SettingsPage::SLUG . '&module=' . rawurlencode( $id ) ) ); ?>"><?php echo esc_html( $configured ? __( 'Review', 'tagbridge' ) : __( 'Configure', 'tagbridge' ) ); ?></a>
+						<a class="button button-secondary" href="<?php echo esc_url( SettingsPage::module_url( $id ) ); ?>"><?php echo esc_html( $configured ? __( 'Review', 'tagbridge' ) : __( 'Configure', 'tagbridge' ) ); ?></a>
 					</div>
 				<?php endforeach; ?>
 				<?php if ( empty( $selected ) ) : ?>
@@ -286,10 +293,10 @@ final class Onboarding {
 						<?php
 						if ( Policy::CONSENT_OFF === GlobalSettings::consent_mode() ) {
 							esc_html_e( 'Consent mode is Off. Review your site’s consent and tracking preferences before sending events.', 'tagbridge' );
-						} elseif ( ! PrivacyGate::is_consent_api_active() ) {
-							esc_html_e( 'Connect a WordPress Consent API provider to enforce your selected consent mode.', 'tagbridge' );
+						} elseif ( ! PrivacyGate::has_consent_provider() ) {
+							esc_html_e( 'Select the built-in banner or connect an external consent provider.', 'tagbridge' );
 						} else {
-							esc_html_e( 'Your consent provider is available. Review your privacy preferences.', 'tagbridge' );
+							esc_html_e( 'Your selected consent provider is available. Review your privacy preferences.', 'tagbridge' );
 						}
 						?>
 						</span>

@@ -45,7 +45,7 @@ var own=false, viewed=false, consent=false, denied=false, paired=false;
 function allowed(){
   if(denied)return false;
   if(config.respectDnt&&(navigator.doNotTrack==='1'||window.doNotTrack==='1'||navigator.globalPrivacyControl===true))return false;
-  try{return typeof window.wp_has_consent==='function'&&window.wp_has_consent('marketing')===true;}catch(e){return false;}
+  try{return typeof window.tagbridgeHasConsent==='function'?window.tagbridgeHasConsent('marketing'):typeof window.wp_has_consent==='function'&&window.wp_has_consent('marketing')===true;}catch(e){return false;}
 }
 function sync(){
   var next=allowed();
@@ -70,8 +70,8 @@ function sync(){
       .catch(function(){});
   }
 }
-document.addEventListener('wp_listen_for_consent_change',function(e){
-  if(e&&e.detail&&e.detail.marketing==='deny'){
+document.addEventListener(window.tagbridgeConsentEvent||'wp_listen_for_consent_change',function(e){
+  if(e&&e.detail&&e.detail.marketing==='deny'&&!(typeof window.tagbridgeHasConsent==='function'&&window.tagbridgeHasConsent('marketing'))){
     denied=true;if(own&&window.fbq)window.fbq('consent','revoke');consent=false;return;
   }
   if(e&&e.detail&&e.detail.marketing==='allow')denied=false;

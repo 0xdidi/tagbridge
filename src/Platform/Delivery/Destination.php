@@ -163,7 +163,7 @@ final class Destination {
 		if ( Policy::CONSENT_OFF === GlobalSettings::consent_mode() ) {
 			return ! $this->strict;
 		}
-		return PrivacyGate::is_consent_api_active();
+		return PrivacyGate::has_consent_provider();
 	}
 
 	/**
@@ -197,7 +197,7 @@ final class Destination {
 	public function fingerprint() {
 		return hash_hmac(
 			'sha256',
-			(string) wp_json_encode( array( $this->scoped_settings( Options::module_data( $this->module ) ), GlobalSettings::all(), PrivacyGate::is_consent_api_active(), get_option( self::epoch( $this->id ), '' ) ) ),
+			(string) wp_json_encode( array( $this->scoped_settings( Options::module_data( $this->module ) ), GlobalSettings::all(), PrivacyGate::consent_provider(), get_option( self::epoch( $this->id ), '' ) ) ),
 			wp_salt( 'auth' )
 		);
 	}

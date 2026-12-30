@@ -1814,3 +1814,115 @@ msgstr ""
 #: src/Platform/Admin/SettingsPage.php
 msgid "Run setup again"
 msgstr ""
+
+#: src/Platform/Privacy/NativeConsent.php:117
+msgid "Your privacy choices"
+msgstr ""
+
+#: src/Platform/Privacy/NativeConsent.php:118
+msgid "Choose which optional services this site can use. You can change your choices at any time."
+msgstr ""
+
+#: src/Platform/Privacy/NativeConsent.php:119
+msgid "Essential storage keeps your privacy choices. Optional services are controlled below."
+msgstr ""
+
+#: src/Platform/Privacy/NativeConsent.php:120
+msgid "Functional services"
+msgstr ""
+
+#: src/Platform/Privacy/NativeConsent.php:121
+msgid "Preferences"
+msgstr ""
+
+#: src/Platform/Privacy/NativeConsent.php:123
+msgid "Marketing"
+msgstr ""
+
+#: src/Platform/Privacy/NativeConsent.php:124
+msgid "Accept all"
+msgstr ""
+
+#: src/Platform/Privacy/NativeConsent.php:125
+msgid "Reject optional"
+msgstr ""
+
+#: src/Platform/Privacy/NativeConsent.php:126
+msgid "Customize"
+msgstr ""
+
+#: src/Platform/Privacy/NativeConsent.php:127
+msgid "Save preferences"
+msgstr ""
+
+#: src/Platform/Privacy/NativeConsent.php:128
+msgid "Privacy preferences"
+msgstr ""
+
+#: src/Platform/Privacy/NativeConsent.php:129
+msgid "Privacy policy"
+msgstr ""
+
+#: src/Platform/Privacy/NativeConsent.php:130
+msgid "Your choices could not be saved. Previous choices remain in effect."
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:927
+msgid "Visitor consent"
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:931
+msgid "Built-in consent available"
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:933
+msgid "External consent provider unavailable"
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:938
+msgid "Use Tagbridge’s built-in privacy banner or connect an existing WordPress Consent API compatible provider."
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:942
+msgid "Consent provider"
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:944
+msgid "Automatic: use an existing provider or Tagbridge"
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:945
+msgid "Tagbridge built-in consent banner"
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:946
+msgid "External WordPress Consent API provider"
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:948
+msgid "The built-in banner records optional service choices and lets visitors change them later. It controls Tagbridge integrations only. Choose external if another consent banner already manages your site."
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:965
+msgid "Server-side events require consent in both consent modes. Cookieless tracking applies only to compatible browser integrations. Off disables the banner and ordinary consent checks; integrations requiring explicit consent remain blocked. Orders without a checkout consent snapshot cannot establish consent for delayed server events."
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:297
+msgid "Select the built-in banner or connect an external consent provider."
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:299
+msgid "Your selected consent provider is available. Review your privacy preferences."
+msgstr ""
+
+#: src/Modules/GA4/SettingsPanel.php:124
+msgid "Saved — leave blank to keep it"
+msgstr ""
+
+#: src/Modules/GA4/SettingsPanel.php:132
+msgid "Remove the saved API secret"
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:129
+msgid "Remove the saved signing secret"
+msgstr ""

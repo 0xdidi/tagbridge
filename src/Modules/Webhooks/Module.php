@@ -9,6 +9,7 @@ namespace Tagbridge\Modules\Webhooks;
 
 use Tagbridge\Core\Events\Event;
 use Tagbridge\Core\Privacy\ConsentCategory;
+use Tagbridge\Platform\Admin\SettingsPage;
 use Tagbridge\Platform\Modules\ConfigurableModule;
 use Tagbridge\Platform\Modules\EventSubscriberInterface;
 
@@ -106,10 +107,10 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * Handle a normalized event from the shared EventBus.
 	 *
 	 * @param Event $event Normalized event.
-	 * @return void
+	 * @return bool
 	 */
 	public function handle_event( Event $event ) {
-		Dispatcher::send( $event, false );
+		return ! empty( Dispatcher::send( $event, false )['ok'] );
 	}
 
 	/**
@@ -145,7 +146,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			60
 		);
 
-		wp_safe_redirect( admin_url( 'admin.php?page=tagbridge&module=' . self::ID ) );
+		wp_safe_redirect( SettingsPage::module_url( self::ID ) );
 		exit;
 	}
 
@@ -175,6 +176,12 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * @return array{ok:bool,message:string}
 	 */
 	public function before_save( array $sanitized ) {
+		if ( ! empty( $sanitized['_endpoint_url_invalid'] ) ) {
+			return array(
+				'ok'      => false,
+				'message' => __( 'Please enter a valid http:// or https:// endpoint URL.', 'tagbridge' ),
+			);
+		}
 		$url = isset( $sanitized['endpoint_url'] ) ? (string) $sanitized['endpoint_url'] : '';
 		if ( '' === $url ) {
 			return array(

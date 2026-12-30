@@ -177,20 +177,18 @@ final class Enqueue {
 	 * @return string
 	 */
 	private function require_consent_js( $boot_js, $dnt_head ) {
-		$cookie = wp_json_encode( $this->consent_cookie_name() );
-		$cat    = wp_json_encode( ConsentCategory::STATISTICS );
+		$cat = wp_json_encode( ConsentCategory::STATISTICS );
 
 		return "(function(){\n" . $dnt_head
-			. 'var ck=' . $cookie . ',cat=' . $cat . ';'
-			. 'function hasC(){var m=document.cookie.match(new RegExp("(?:^|; )"+ck+"=([^;]*)"));return !!m&&decodeURIComponent(m[1])==="allow";}'
-			. 'function ok(){return typeof window.wp_has_consent==="function"?!!window.wp_has_consent(cat):hasC();}'
+			. 'var cat=' . $cat . ';'
+			. 'function ok(){return typeof window.tagbridgeHasConsent==="function"?window.tagbridgeHasConsent(cat):typeof window.wp_has_consent==="function"&&window.wp_has_consent(cat)===true;}'
 			. 'function boot(){if(window.__tagbridgeClarityLoaded){return;}window.__tagbridgeClarityLoaded=true;' . $boot_js . 'window.clarity&&window.clarity("consent",true);}'
 			. 'if(ok()){boot();}'
 			. 'document.addEventListener("DOMContentLoaded",function(){if(ok()){boot();}});'
-			. 'document.addEventListener("wp_listen_for_consent_change",function(e){'
+			. 'document.addEventListener(window.tagbridgeConsentEvent||"wp_listen_for_consent_change",function(e){'
 			. 'if(!e.detail||typeof e.detail[cat]==="undefined"){return;}'
-			. 'if(e.detail[cat]==="allow"){if(!window.__tagbridgeClarityLoaded){boot();}else if(window.clarity){window.clarity("consent",true);}}'
-			. 'else if(e.detail[cat]==="deny"){if(window.clarity){window.clarity("consent",false);}}'
+			. 'if((typeof window.tagbridgeHasConsent==="function"?ok():e.detail[cat]==="allow")){if(!window.__tagbridgeClarityLoaded){boot();}else if(window.clarity){window.clarity("consent",true);}}'
+			. 'else if(typeof window.tagbridgeHasConsent==="function"||e.detail[cat]==="deny"){if(window.clarity){window.clarity("consent",false);}}'
 			. '});'
 			. "\n})();";
 	}
@@ -204,37 +202,20 @@ final class Enqueue {
 	 * @return string
 	 */
 	private function cookieless_consent_js( $loader, $extras, $dnt_head ) {
-		$cookie = wp_json_encode( $this->consent_cookie_name() );
-		$cat    = wp_json_encode( ConsentCategory::STATISTICS );
+		$cat = wp_json_encode( ConsentCategory::STATISTICS );
 
 		return "(function(){\n" . $dnt_head
-			. 'var ck=' . $cookie . ',cat=' . $cat . ';'
-			. 'function hasC(){var m=document.cookie.match(new RegExp("(?:^|; )"+ck+"=([^;]*)"));return !!m&&decodeURIComponent(m[1])==="allow";}'
-			. 'function ok(){return typeof window.wp_has_consent==="function"?!!window.wp_has_consent(cat):hasC();}'
+			. 'var cat=' . $cat . ';'
+			. 'function ok(){return typeof window.tagbridgeHasConsent==="function"?window.tagbridgeHasConsent(cat):typeof window.wp_has_consent==="function"&&window.wp_has_consent(cat)===true;}'
 			. $loader . "\n"
-			. 'window.clarity&&window.clarity("consent",hasC());' . "\n"
+			. 'window.clarity&&window.clarity("consent",ok());' . "\n"
 			. $extras . "\n"
 			. 'function sync(){window.clarity&&window.clarity("consent",ok());}'
 			. 'if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",sync);}else{sync();}'
-			. 'document.addEventListener("wp_listen_for_consent_change",function(e){'
+			. 'document.addEventListener(window.tagbridgeConsentEvent||"wp_listen_for_consent_change",function(e){'
 			. 'if(!e.detail||typeof e.detail[cat]==="undefined"){return;}'
-			. 'if(window.clarity){window.clarity("consent",e.detail[cat]==="allow");}'
+			. 'if(window.clarity){window.clarity("consent",typeof window.tagbridgeHasConsent==="function"?ok():e.detail[cat]==="allow");}'
 			. '});'
 			. "\n})();";
-	}
-
-	/**
-	 * WP Consent API cookie name for statistics.
-	 *
-	 * @return string
-	 */
-	private function consent_cookie_name() {
-		$prefix = 'wp_consent';
-		if ( function_exists( 'apply_filters' ) ) {
-			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-			$prefix = (string) apply_filters( 'wp_consent_cookie_prefix', $prefix );
-		}
-
-		return $prefix . '_' . ConsentCategory::STATISTICS;
 	}
 }

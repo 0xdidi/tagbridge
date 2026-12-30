@@ -115,14 +115,20 @@ final class SettingsPanel {
 							id="tagbridge-<?php echo esc_attr( $this->id ); ?>-secret"
 							class="tagbridge-input tagbridge-input--mono regular-text"
 							name="<?php echo esc_attr( $this->field( 'secret' ) ); ?>"
-							value="<?php echo esc_attr( $secret ); ?>"
+							value=""
 							spellcheck="false"
 							autocomplete="new-password"
-							placeholder="whsec_..."
+							placeholder="<?php echo '' !== $secret ? esc_attr__( 'Saved — leave blank to keep it', 'tagbridge' ) : ''; ?>"
 						/>
 						<p class="tagbridge-help tagbridge-help--field">
 							<?php esc_html_e( 'When set, Tagbridge signs the raw JSON body using HMAC-SHA256 in the X-Tagbridge-Signature header (sha256=...).', 'tagbridge' ); ?>
 						</p>
+						<?php if ( '' !== $secret ) : ?>
+							<p class="tagbridge-help tagbridge-help--field"><label>
+								<input type="checkbox" name="<?php echo esc_attr( $this->field( 'secret_clear' ) ); ?>" value="1" />
+								<?php esc_html_e( 'Remove the saved signing secret', 'tagbridge' ); ?>
+							</label></p>
+						<?php endif; ?>
 					</div>
 					<?php
 					$this->row(

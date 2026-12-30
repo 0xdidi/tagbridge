@@ -57,7 +57,7 @@ final class EventBus {
 	 * Dispatch a normalized event to all eligible subscribers.
 	 *
 	 * @param Event $event Event to dispatch.
-	 * @return void
+	 * @return int Number of accepting subscribers (not delivery acknowledgements).
 	 */
 	public function dispatch( Event $event ) {
 		/**
@@ -76,15 +76,15 @@ final class EventBus {
 		 */
 		$event = apply_filters( 'tagbridge_event', $event );
 		if ( ! $event instanceof Event ) {
-			return;
+			return 0;
 		}
 
 		if ( (bool) $event->context( 'excluded', false ) ) {
-			return;
+			return 0;
 		}
 
 		if ( empty( $this->subscribers ) ) {
-			return;
+			return 0;
 		}
 
 		$skip_session_consent = (bool) $event->context( 'skip_session_consent', false );
@@ -92,6 +92,7 @@ final class EventBus {
 		$wp_user              = $event->context( 'wp_user', null );
 		$consent_mode         = GlobalSettings::consent_mode();
 
+		$accepted = 0;
 		foreach ( $this->subscribers as $subscriber ) {
 			$category = $subscriber->consent_category();
 
@@ -116,11 +117,14 @@ final class EventBus {
 			);
 
 			try {
-				$subscriber->handle_event( $scoped_event );
+				if ( false !== $subscriber->handle_event( $scoped_event ) ) {
+					++$accepted;
+				}
 			} catch ( \Throwable $e ) {
 				$this->log( $subscriber->id() . ' failed on ' . $event->name() . ': ' . $e->getMessage() );
 			}
 		}
+		return $accepted;
 	}
 
 	/**

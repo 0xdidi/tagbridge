@@ -10,6 +10,7 @@ namespace Tagbridge\Modules\Meta;
 use Tagbridge\Core\Events\Event;
 use Tagbridge\Platform\Delivery\Store;
 use Tagbridge\Platform\Delivery\Worker;
+use Tagbridge\Platform\Privacy\PrivacyGate;
 use Tagbridge\Platform\Settings\GlobalSettings;
 use Tagbridge\Platform\Settings\Options;
 
@@ -56,7 +57,7 @@ final class Queue {
 	 * @return string
 	 */
 	public static function fingerprint() {
-		return hash_hmac( 'sha256', (string) wp_json_encode( array( Settings::all(), GlobalSettings::all(), get_option( self::EPOCH, '' ) ) ), wp_salt( 'auth' ) );
+		return hash_hmac( 'sha256', (string) wp_json_encode( array( Settings::all(), GlobalSettings::all(), PrivacyGate::consent_provider(), get_option( self::EPOCH, '' ) ) ), wp_salt( 'auth' ) );
 	}
 
 	/**

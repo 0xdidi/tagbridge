@@ -128,28 +128,30 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * Queue selected lifecycle events after explicit marketing consent.
 	 *
 	 * @param Event $event Canonical event.
-	 * @return void
+	 * @return bool
 	 */
 	public function handle_event( Event $event ) {
 		$queue = self::destination();
 		if ( ! Options::is_module_enabled( self::ID ) || ! Settings::configured() || empty( Settings::all()['events'][ $event->name() ] ) || ! $queue->allows_event( $event ) ) {
-			return;
+			return false;
 		}
 		$order = $event->context( 'order' );
 		if ( in_array( $event->name(), array( Schema::CHECKOUT_STARTED, Schema::ORDER_COMPLETED ), true ) ) {
 			if ( ! is_object( $order ) || ! method_exists( $order, 'get_meta' ) || ! method_exists( $order, 'get_billing_email' ) || ! hash_equals( $queue->fingerprint(), (string) $order->get_meta( self::CHECKOUT_MARKER ) ) ) {
-				return;
+				return false;
 			}
 			$email = (string) $order->get_billing_email();
 		} elseif ( Schema::USER_REGISTERED === $event->name() && ! is_admin() && ! ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 			$user  = $event->context( 'wp_user' );
 			$email = is_object( $user ) && isset( $user->user_email ) ? (string) $user->user_email : '';
 		} else {
-			return;
+			return false;
 		}
+		$accepted = false;
 		foreach ( Payload::map( $event, $email, ! empty( Settings::all()['ordered_product'] ) ) as $id => $body ) {
-			$queue->enqueue( $event, $body, $id );
+			$accepted = $queue->enqueue( $event, $body, $id ) || $accepted;
 		}
+		return $accepted;
 	}
 
 	/**

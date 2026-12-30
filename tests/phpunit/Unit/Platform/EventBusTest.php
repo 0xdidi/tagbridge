@@ -108,7 +108,7 @@ final class EventBusTest extends TestCase {
 			public function boot() {}
 
 			public function handle_event( Event $event ) {
-				call_user_func( $this->callback, $event );
+				return call_user_func( $this->callback, $event );
 			}
 		};
 	}
@@ -321,5 +321,41 @@ final class EventBusTest extends TestCase {
 
 		$bus->dispatch( new Event( 'product_viewed' ) );
 		$this->assertFalse( $called );
+	}
+
+	public function test_acceptance_counts_only_eligible_subscribers() {
+		Functions\when( 'get_option' )->justReturn( array( 'global' => array( 'consent_mode' => Policy::CONSENT_REQUIRE ) ) );
+		$bus   = new EventBus();
+		$event = new Event( 'product_viewed' );
+		$this->assertSame( 0, $bus->dispatch( $event ) );
+		$bus->subscribe(
+			$this->make_subscriber(
+				'rejected',
+				ConsentCategory::STATISTICS,
+				static function () {
+					return false;
+				}
+			)
+		);
+		$bus->subscribe(
+			$this->make_subscriber(
+				'denied',
+				ConsentCategory::MARKETING,
+				static function () {
+					return true;
+				}
+			)
+		);
+		$this->assertSame( 0, $bus->dispatch( $event ) );
+		$bus->subscribe(
+			$this->make_subscriber(
+				'accepted',
+				ConsentCategory::STATISTICS,
+				static function () {
+					return true;
+				}
+			)
+		);
+		$this->assertSame( 1, $bus->dispatch( $event ) );
 	}
 }

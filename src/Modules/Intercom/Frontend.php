@@ -45,7 +45,7 @@ var key='tagbridge_intercom_identity_'+config.appId;
 function allowed(){
   if(suspended||document.visibilityState==='hidden'||denied||(config.dnt&&(navigator.doNotTrack==='1'||window.doNotTrack==='1'||navigator.globalPrivacyControl===true)))return false;
   if(!config.consent)return true;
-  try{return typeof window.wp_has_consent==='function'&&window.wp_has_consent('functional')===true;}catch(e){return false;}
+  try{return typeof window.tagbridgeHasConsent==='function'?window.tagbridgeHasConsent('functional'):typeof window.wp_has_consent==='function'&&window.wp_has_consent('functional')===true;}catch(e){return false;}
 }
 function getPrevious(){try{return window.localStorage.getItem(key);}catch(e){return null;}}
 function remember(value){try{if(value===null)window.localStorage.removeItem(key);else window.localStorage.setItem(key,value);}catch(e){}}
@@ -87,8 +87,8 @@ function sync(){
     .catch(function(){if(version===generation)shutdown();})
     .finally(function(){if(version!==generation)return;busy=false;if(rerun){rerun=false;sync();}});
 }
-document.addEventListener('wp_listen_for_consent_change',function(e){
-  if(e&&e.detail&&e.detail.functional==='deny'){denied=true;shutdown();return;}
+document.addEventListener(window.tagbridgeConsentEvent||'wp_listen_for_consent_change',function(e){
+  if(e&&e.detail&&e.detail.functional==='deny'&&!(typeof window.tagbridgeHasConsent==='function'&&window.tagbridgeHasConsent('functional'))){denied=true;shutdown();return;}
   if(e&&e.detail&&e.detail.functional==='allow')denied=false;
   sync();
 });

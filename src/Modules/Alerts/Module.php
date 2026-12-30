@@ -114,15 +114,17 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * Dispatch independently to each configured destination.
 	 *
 	 * @param Event $event Event.
-	 * @return void
+	 * @return bool
 	 */
 	public function handle_event( Event $event ) {
+		$accepted = false;
 		foreach ( Settings::providers() as $provider ) {
 			$payload = Message::payload( $provider, $event );
 			if ( null !== $payload ) {
-				self::destination( $provider )->enqueue( $event, $payload );
+				$accepted = self::destination( $provider )->enqueue( $event, $payload ) || $accepted;
 			}
 		}
+		return $accepted;
 	}
 
 	/**

@@ -143,13 +143,13 @@ final class Revenue {
 (function(c){
 var sent=false, denied=false;
 function sync(){
- if(sent||denied||(c.dnt&&(navigator.doNotTrack==='1'||window.doNotTrack==='1')))return;
- if(c.consent&&(typeof window.wp_has_consent!=='function'||window.wp_has_consent('statistics')!==true))return;
+ if(sent||denied||(c.dnt&&(navigator.doNotTrack==='1'||window.doNotTrack==='1'||navigator.globalPrivacyControl===true)))return;
+ if(c.consent&&!(typeof window.tagbridgeHasConsent==='function'?window.tagbridgeHasConsent('statistics'):typeof window.wp_has_consent==='function'&&window.wp_has_consent('statistics')===true))return;
  sent=true;
  fetch(c.endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded','X-Tagbridge-Purchase':'1'},body:'action=tagbridge_plausible_purchase&order='+encodeURIComponent(c.order)+'&expires='+encodeURIComponent(c.expires)+'&proof='+encodeURIComponent(c.proof)}).catch(function(){});
 }
-document.addEventListener('wp_listen_for_consent_change',function(e){
- if(e&&e.detail&&e.detail.statistics==='deny'){denied=true;return;}
+document.addEventListener(window.tagbridgeConsentEvent||'wp_listen_for_consent_change',function(e){
+ if(e&&e.detail&&e.detail.statistics==='deny'&&!(typeof window.tagbridgeHasConsent==='function'&&window.tagbridgeHasConsent('statistics'))){denied=true;return;}
  if(e&&e.detail&&e.detail.statistics==='allow')denied=false;
  sync();
 });

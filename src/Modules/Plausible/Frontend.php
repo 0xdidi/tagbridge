@@ -25,7 +25,7 @@ final class Frontend {
 		if ( ! Settings::valid( $config ) || is_admin() || is_feed() || is_embed() || is_user_logged_in() || post_password_required() || PrivacyGate::is_user_excluded() || PrivacyGate::is_dnt_blocked() ) {
 			return;
 		}
-		if ( Policy::CONSENT_OFF !== $mode && ! PrivacyGate::is_consent_api_active() ) {
+		if ( Policy::CONSENT_OFF !== $mode && ! PrivacyGate::has_consent_provider() ) {
 			return;
 		}
 		foreach ( array( 'is_cart', 'is_checkout', 'is_account_page' ) as $condition ) {
@@ -47,7 +47,7 @@ var initialized=false, sent=false, denied=false;
 function allowed(){
   if(denied||(config.respectDnt&&(navigator.doNotTrack==='1'||window.doNotTrack==='1'||navigator.globalPrivacyControl===true)))return false;
   if(!config.requireConsent)return true;
-  try{return typeof window.wp_has_consent==='function'&&window.wp_has_consent('statistics')===true;}catch(e){return false;}
+  try{return typeof window.tagbridgeHasConsent==='function'?window.tagbridgeHasConsent('statistics'):typeof window.wp_has_consent==='function'&&window.wp_has_consent('statistics')===true;}catch(e){return false;}
 }
 function safeUrl(){return window.location.origin+window.location.pathname;}
 function sync(){
@@ -65,8 +65,8 @@ function sync(){
   if(config.pageview)window.plausible('pageview',{url:safeUrl()});
   if(config.product)window.plausible('Product Viewed',{url:safeUrl()});
 }
-document.addEventListener('wp_listen_for_consent_change',function(e){
-  if(e&&e.detail&&e.detail.statistics==='deny'){denied=true;return;}
+document.addEventListener(window.tagbridgeConsentEvent||'wp_listen_for_consent_change',function(e){
+  if(e&&e.detail&&e.detail.statistics==='deny'&&!(typeof window.tagbridgeHasConsent==='function'&&window.tagbridgeHasConsent('statistics'))){denied=true;return;}
   if(e&&e.detail&&e.detail.statistics==='allow')denied=false;
   sync();
 });

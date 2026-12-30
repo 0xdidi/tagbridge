@@ -12,8 +12,8 @@ Tagbridge is an independent, open-source project and is not affiliated with, end
 | Module | Capabilities |
 | --- | --- |
 | **PostHog** (`src/Modules/PostHog/`) | `posthog-js` (US, EU, self-hosted / reverse proxy), live key validation, heatmaps, session replay PII masking, optional JS error capture, cookieless mode, identity stitching, queued server-side events, Activity and Diagnostics tabs, and server-evaluated Feature Flags (`tagbridge/feature-flag` block + `[tagbridge_flag]` shortcode). |
-| **Google Analytics 4** (`src/Modules/GA4/`) | `gtag.js` with cache-safe Google Consent Mode v2 synchronized to the WordPress Consent API, optional hashed User-ID, `_ga` client-ID stitching on WooCommerce HPOS orders, queued server-side Measurement Protocol delivery, Activity tab, and `/debug/mp/collect` event-structure validation (not API-secret or delivery verification). |
-| **Microsoft Clarity** (`src/Modules/Clarity/`) | Clarity script with cache-safe WordPress Consent API gating (`clarity("consent", ...)`), optional hashed `clarity("identify")`, custom WordPress/WooCommerce session tags, and `_clck`/`_clsk` cookie registration. |
+| **Google Analytics 4** (`src/Modules/GA4/`) | `gtag.js` with cache-safe Google Consent Mode v2 synchronized to built-in consent or the WordPress Consent API, optional hashed User-ID, `_ga` client-ID stitching on WooCommerce HPOS orders, queued server-side Measurement Protocol delivery, Activity tab, and `/debug/mp/collect` event-structure validation (not API-secret or delivery verification). |
+| **Microsoft Clarity** (`src/Modules/Clarity/`) | Clarity script with cache-safe consent gating (`clarity("consent", ...)`), optional hashed `clarity("identify")`, custom WordPress/WooCommerce session tags, and `_clck`/`_clsk` cookie registration. |
 | **Meta Pixel & Conversions API** (`src/Modules/Meta/`) | Strict marketing consent, optional public guest pageviews, queued server-side WooCommerce conversion events, optional hashed email matching, Test Events code, and delivery activity. Optional browser/server ViewContent pairing with the same event ID; other conversions are server-only. |
 | **Klaviyo** | Consented queued checkout, order, product and account lifecycle events; no subscription changes. |
 | **Plausible Analytics** | Guest browser analytics, custom script/proxy, optional Product Viewed goal and opt-in Plausible Cloud Purchase revenue for verified paid guest receipts. |
@@ -23,14 +23,20 @@ Tagbridge is an independent, open-source project and is not affiliated with, end
 
 ## First-run setup
 
-New installations open a two-step setup wizard in Tagbridge: select the integrations you use, then configure the enabled tools and review privacy. Once setup is finished or skipped, its navigation link disappears. You can run setup again from Privacy & Settings; it only adds integrations and preserves credentials and existing settings. Enabled integrations appear as native WordPress admin submenus and disappear when disabled.
+New installations open a two-step setup wizard in Tagbridge: select the integrations you use, then configure the enabled tools and review privacy. Once setup is finished or skipped, its navigation link disappears. You can run setup again from Privacy & Settings; it only adds integrations and preserves credentials and existing settings. Enabled integrations appear as native WordPress admin submenus and disappear when disabled. Hub cards and submenus link to the same settings page.
+
+## Visitor consent
+
+The built-in consent banner works without an additional plugin. On first-run tool selection, Tagbridge enables Require consent with automatic provider selection. Existing sites retain their saved privacy settings. In Privacy & Settings, choose **Automatic** (use the WordPress Consent API if available, otherwise the built-in banner), **Tagbridge built-in consent banner**, or **External WordPress Consent API provider**. Visitors can accept, reject, customize categories, or reopen their privacy preferences. Choices are stored in a first-party cookie for 180 days. No optional consent is assumed when the cookie is absent or invalid.
+
+The built-in banner covers Tagbridge integrations only, not scripts installed by other plugins or themes. Consent withdrawal stops future eligible tracking; already accepted order snapshots, queued background deliveries and in-flight requests cannot necessarily be recalled. Configure your own privacy policy and review site-wide requirements.
 
 ## Architecture
 
 Three layers with strict boundaries:
 
 - **`src/Core/`**: platform-agnostic PHP with **zero WordPress function calls** (enforced by `CorePurityTest`). Plain data in, plain data out: normalized `Event` value objects (UUIDv4 for transient events; site-scoped UUIDv5 for unique order lifecycle events), `Schema`, `Host` resolution, `GA4\Mapper`, `Identity\Resolver` (`ph_*` cookie parsing, `$sesid` freshness bounds, HMAC `wp_` user IDs), `ServerClient` (`posthog-php` wrapper with feature flags), and `Privacy` policy/consent rules.
-- **`src/Platform/`**: WordPress platform shell: `Plugin`, lazy `Registry`, `Catalog` (upcoming integrations + local watchlist), `Options` & `GlobalSettings`, `PrivacyGate` (WP Consent API, DNT/GPC, role exclusions), `Http\RequestContext` (proxy-safe IP and user agent), shared `EventBus`, shared Event Sources (`WordPressSource`, `WooCommerceSource`, `FormsSource`), and the Integrations Hub + Privacy admin shell (`SettingsPage`, `Notices`).
+- **`src/Platform/`**: WordPress platform shell: `Plugin`, lazy `Registry`, `Catalog` (upcoming integrations + local watchlist), `Options` & `GlobalSettings`, `PrivacyGate` (built-in consent and WP Consent API, DNT/GPC, role exclusions), `Http\RequestContext` (proxy-safe IP and user agent), shared `EventBus`, shared Event Sources (`WordPressSource`, `WooCommerceSource`, `FormsSource`), and the Integrations Hub + Privacy admin shell (`SettingsPage`, `Notices`).
 - **`src/Modules/`**: self-contained integration modules . Disabled modules never instantiate or load their runtime classes.
 
 ## Requirements
@@ -60,7 +66,7 @@ Pull requests build the same installable production ZIP as releases. Download th
 composer lint       # PHPCS (WordPress Coding Standards)
 composer lint:fix   # auto-fix formatting
 composer test:unit  # PHPUnit unit tests (Core, Platform, Modules)
-npm run test:browser   # isolated Meta, Plausible and Intercom browser behavior tests
+npm run test:browser   # isolated browser consent and integration behavior tests
 npm run test:wordpress # real WordPress + WooCommerce smoke tests (requires running wp-env)
 npm run test:wordpress:isolated # start wp-env, run smoke suite, and stop containers on exit
 ```

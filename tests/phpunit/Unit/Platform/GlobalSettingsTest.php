@@ -50,9 +50,10 @@ final class GlobalSettingsTest extends TestCase {
 
 		$this->assertSame(
 			array(
-				'excluded_roles' => array(),
-				'consent_mode'   => Policy::CONSENT_OFF,
-				'respect_dnt'    => false,
+				'excluded_roles'   => array(),
+				'consent_mode'     => Policy::CONSENT_OFF,
+				'consent_provider' => 'auto',
+				'respect_dnt'      => false,
 			),
 			GlobalSettings::all()
 		);

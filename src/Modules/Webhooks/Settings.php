@@ -137,19 +137,28 @@ final class Settings {
 	 */
 	public static function sanitize( array $input ) {
 		$current = self::all();
+		unset( $current['_endpoint_url_invalid'] );
 
-		if ( isset( $input['endpoint_url'] ) ) {
-			$raw = trim( sanitize_text_field( wp_unslash( $input['endpoint_url'] ) ) );
+		if ( isset( $input['endpoint_url'] ) && is_string( $input['endpoint_url'] ) ) {
+			$raw = trim( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $input['endpoint_url'] ) );
 			if ( '' === $raw ) {
 				$current['endpoint_url'] = '';
 			} else {
 				$escaped                 = esc_url_raw( $raw, array( 'http', 'https' ) );
-				$current['endpoint_url'] = '' !== $escaped ? $escaped : $raw;
+				$current['endpoint_url'] = $escaped;
+				if ( '' === $escaped ) {
+					$current['_endpoint_url_invalid'] = true;
+				}
 			}
 		}
 
-		if ( isset( $input['secret'] ) ) {
-			$current['secret'] = trim( sanitize_text_field( wp_unslash( $input['secret'] ) ) );
+		if ( ! empty( $input['secret_clear'] ) ) {
+			$current['secret'] = '';
+		} elseif ( isset( $input['secret'] ) && is_string( $input['secret'] ) ) {
+			$secret = trim( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $input['secret'] ) );
+			if ( '' !== $secret ) {
+				$current['secret'] = $secret;
+			}
 		}
 
 		if ( isset( $input['endpoint_url'] ) || array_key_exists( 'allow_private_endpoint', $input ) ) {

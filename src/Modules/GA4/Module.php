@@ -13,6 +13,7 @@ use Tagbridge\Core\GA4\Mapper;
 use Tagbridge\Core\Privacy\ConsentCategory;
 use Tagbridge\Modules\GA4\Events\Dispatcher;
 use Tagbridge\Modules\GA4\Frontend\Enqueue;
+use Tagbridge\Platform\Admin\SettingsPage;
 use Tagbridge\Platform\Modules\ConfigurableModule;
 use Tagbridge\Platform\Delivery\Destination;
 use Tagbridge\Platform\Modules\EventSubscriberInterface;
@@ -137,13 +138,11 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * Handle a normalized event from the shared EventBus.
 	 *
 	 * @param Event $event Normalized event.
-	 * @return void
+	 * @return bool
 	 */
 	public function handle_event( Event $event ) {
 		$payload = self::payload( $event );
-		if ( null !== $payload ) {
-			self::destination()->enqueue( $event, $payload );
-		}
+		return null !== $payload && self::destination()->enqueue( $event, $payload );
 	}
 
 	/**
@@ -229,7 +228,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			60
 		);
 
-		wp_safe_redirect( admin_url( 'admin.php?page=tagbridge&module=' . self::ID ) );
+		wp_safe_redirect( SettingsPage::module_url( self::ID ) );
 		exit;
 	}
 

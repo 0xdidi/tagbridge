@@ -25,6 +25,7 @@ final class PrivacyGate {
 		if ( defined( 'TAGBRIDGE_FILE' ) ) {
 			add_filter( 'wp_consent_api_registered_' . plugin_basename( TAGBRIDGE_FILE ), '__return_true' );
 		}
+		NativeConsent::register();
 	}
 
 	/**
@@ -44,6 +45,31 @@ final class PrivacyGate {
 	}
 
 	/**
+	 * Select the site-wide consent source. Never combine different providers.
+	 *
+	 * @return string native, external, or unavailable.
+	 */
+	public static function consent_provider() {
+		$choice = GlobalSettings::all()['consent_provider'];
+		if ( 'native' === $choice ) {
+			return 'native';
+		}
+		if ( self::is_consent_api_active() && function_exists( 'wp_has_consent' ) ) {
+			return 'external';
+		}
+		return 'external' === $choice ? 'unavailable' : 'native';
+	}
+
+	/**
+	 * Whether consent can be recorded without silently granting it.
+	 *
+	 * @return bool
+	 */
+	public static function has_consent_provider() {
+		return 'unavailable' !== self::consent_provider();
+	}
+
+	/**
 	 * Whether the current visitor has granted consent for a category.
 	 *
 	 * Missing consent providers cannot establish consent.
@@ -52,10 +78,11 @@ final class PrivacyGate {
 	 * @return bool
 	 */
 	public static function has_consent( $category ) {
-		if ( ! self::is_consent_api_active() || ! function_exists( 'wp_has_consent' ) ) {
-			return false;
+		$provider = self::consent_provider();
+		if ( 'native' === $provider ) {
+			return NativeConsent::has_consent( $category );
 		}
-		return (bool) wp_has_consent( (string) $category );
+		return 'external' === $provider && true === wp_has_consent( (string) $category );
 	}
 
 	/**
@@ -143,8 +170,8 @@ final class PrivacyGate {
 				'reason'     => 'dnt',
 			);
 		} else {
-			$api_active  = self::is_consent_api_active();
-			$has_consent = ( $api_active && function_exists( 'wp_has_consent' ) ) ? (bool) wp_has_consent( (string) $category ) : false;
+			$api_active  = self::has_consent_provider();
+			$has_consent = self::has_consent( $category );
 			$eval        = Policy::evaluate_consent(
 				GlobalSettings::consent_mode(),
 				$api_active,

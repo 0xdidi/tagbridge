@@ -61,7 +61,13 @@ final class OnboardingTest extends TestCase {
 		);
 		$this->assertSame( array( 'ga4', 'klaviyo' ), $next['onboarding']['selected'] );
 		$this->assertSame( 'active', $next['onboarding']['status'] );
-		$this->assertArrayNotHasKey( 'global', $next );
+		$this->assertSame(
+			array(
+				'consent_mode'     => 'require',
+				'consent_provider' => 'auto',
+			),
+			$next['global']
+		);
 	}
 
 	public function test_empty_fresh_selection_does_not_enable_default_posthog() {

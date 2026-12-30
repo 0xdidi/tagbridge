@@ -30,7 +30,7 @@ final class SettingsPage {
 	const SLUG = 'tagbridge';
 
 	/**
-	 * Prefix for enabled integration submenu page slugs.
+	 * Prefix for integration admin page slugs.
 	 *
 	 * @var string
 	 */
@@ -122,6 +122,7 @@ final class SettingsPage {
 	 */
 	public function register() {
 		add_action( 'admin_menu', array( $this, 'add_menu' ) );
+		add_action( 'load-' . self::hook_suffix(), array( $this, 'redirect_legacy_module' ) );
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress admin menu filter.
 		add_filter( 'submenu_file', array( $this, 'highlight_submenu' ), 10, 2 );
 		add_filter( 'plugin_action_links_' . plugin_basename( TAGBRIDGE_FILE ), array( $this, 'plugin_action_links' ) );
@@ -167,17 +168,15 @@ final class SettingsPage {
 		add_submenu_page( self::SLUG, __( 'Tagbridge', 'tagbridge' ), __( 'Overview', 'tagbridge' ), 'manage_options', self::SLUG );
 		self::$module_hooks = array();
 		foreach ( $this->registry->ids() as $id ) {
-			if ( ! $this->registry->is_enabled( $id ) ) {
-				continue;
-			}
-
 			$meta = $this->registry->meta( $id );
 			if ( ! $meta ) {
 				continue;
 			}
 
-			$hook = add_submenu_page(
-				self::SLUG,
+			$enabled = $this->registry->is_enabled( $id );
+			$parent  = $enabled ? self::SLUG : '';
+			$hook    = add_submenu_page(
+				$parent,
 				$meta['label'],
 				$meta['label'],
 				'manage_options',
@@ -189,12 +188,16 @@ final class SettingsPage {
 			if ( $hook ) {
 				self::$module_hooks[] = $hook;
 			}
+			// Keep the canonical settings page accessible from the Hub while
+			// hiding disabled integrations from the WordPress sidebar.
+			if ( ! $enabled ) {
+				remove_submenu_page( $parent, self::MODULE_PAGE_PREFIX . $id );
+			}
 		}
 	}
 
 	/**
-	 * Highlight the matching native item when a legacy integration URL is used.
-	 * Those URLs remain valid for disabled integrations, bookmarks and forms.
+	 * Highlight the matching native item; disabled pages highlight Overview.
 	 *
 	 * @param string|null $submenu_file Current submenu slug.
 	 * @param string      $parent_file  Current parent slug.
@@ -334,7 +337,7 @@ final class SettingsPage {
 		$this->flash( 'success', $message );
 
 		$return_to = isset( $_POST['tagbridge_return_to'] ) ? sanitize_key( wp_unslash( $_POST['tagbridge_return_to'] ) ) : 'hub';
-		$target    = ( 'module' === $return_to ) ? $this->module_url( $id ) : $this->hub_url();
+		$target    = ( 'module' === $return_to ) ? self::module_url( $id ) : $this->hub_url();
 		$this->redirect_to( $target );
 	}
 
@@ -367,7 +370,7 @@ final class SettingsPage {
 
 		if ( empty( $result['ok'] ) ) {
 			$this->flash( 'error', $result['message'] );
-			$this->redirect_to( $this->module_url( $id ) );
+			$this->redirect_to( self::module_url( $id ) );
 			return;
 		}
 
@@ -378,7 +381,7 @@ final class SettingsPage {
 
 		$saved_message = ! empty( $result['message'] ) ? $result['message'] : __( 'Settings saved.', 'tagbridge' );
 		$this->flash( 'success', $saved_message );
-		$this->redirect_to( $this->module_url( $id ) );
+		$this->redirect_to( self::module_url( $id ) );
 	}
 
 	/**
@@ -495,8 +498,38 @@ final class SettingsPage {
 	 * @param string $id Module id.
 	 * @return string
 	 */
-	private function module_url( $id ) {
-		return admin_url( 'admin.php?page=' . self::SLUG . '&module=' . rawurlencode( $id ) );
+	public static function module_url( $id ) {
+		return admin_url( 'admin.php?page=' . self::MODULE_PAGE_PREFIX . rawurlencode( $id ) );
+	}
+
+	/**
+	 * Resolve a bookmarked legacy module URL to its canonical admin page.
+	 *
+	 * @param array $query Request query.
+	 * @return string|null
+	 */
+	public function legacy_module_target( array $query ) {
+		if ( self::SLUG !== ( $query['page'] ?? '' ) || ! isset( $query['module'] ) || ! is_string( $query['module'] ) ) {
+			return null;
+		}
+		$id = sanitize_key( wp_unslash( $query['module'] ) );
+		return $this->registry->has( $id ) ? self::module_url( $id ) : null;
+	}
+
+	/**
+	 * Redirect legacy links before WordPress sends admin page output.
+	 *
+	 * @return void
+	 */
+	public function redirect_legacy_module() {
+		if ( ! $this->can_manage() ) {
+			return;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only navigation.
+		$target = $this->legacy_module_target( $_GET );
+		if ( null !== $target ) {
+			$this->redirect_to( $target );
+		}
 	}
 
 	/**
@@ -696,7 +729,7 @@ final class SettingsPage {
 							<span class="tagbridge-status"><?php esc_html_e( 'Needs setup', 'tagbridge' ); ?></span>
 						<?php endif; ?>
 
-						<a href="<?php echo esc_url( $this->module_url( $id ) ); ?>" class="button button-secondary tagbridge-btn-secondary">
+						<a href="<?php echo esc_url( self::module_url( $id ) ); ?>" class="button button-secondary tagbridge-btn-secondary">
 							<?php esc_html_e( 'Configure', 'tagbridge' ); ?>
 						</a>
 					</div>
@@ -874,13 +907,14 @@ final class SettingsPage {
 	 * @return void
 	 */
 	private function render_global_settings() {
-		$consent_api_active = PrivacyGate::is_consent_api_active();
-		$consent_mode       = GlobalSettings::consent_mode();
-		$respect_dnt        = GlobalSettings::respect_dnt();
-		$excluded_roles     = GlobalSettings::excluded_roles();
-		$all_roles          = wp_roles()->get_names();
-		$woo_active         = WooCommerceSource::is_active();
-		$form_providers     = FormsSource::active_providers();
+		$consent_provider = PrivacyGate::consent_provider();
+		$provider_choice  = GlobalSettings::all()['consent_provider'];
+		$consent_mode     = GlobalSettings::consent_mode();
+		$respect_dnt      = GlobalSettings::respect_dnt();
+		$excluded_roles   = GlobalSettings::excluded_roles();
+		$all_roles        = wp_roles()->get_names();
+		$woo_active       = WooCommerceSource::is_active();
+		$form_providers   = FormsSource::active_providers();
 		?>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="tagbridge-form">
 			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_SAVE_GLOBAL ); ?>" />
@@ -890,17 +924,29 @@ final class SettingsPage {
 
 			<section class="tagbridge-card">
 				<div class="tagbridge-card__head">
-					<h2 class="tagbridge-card__title"><?php esc_html_e( 'Consent (WordPress Consent API)', 'tagbridge' ); ?></h2>
-					<?php if ( $consent_api_active ) : ?>
+					<h2 class="tagbridge-card__title"><?php esc_html_e( 'Visitor consent', 'tagbridge' ); ?></h2>
+					<?php if ( 'external' === $consent_provider ) : ?>
 						<span class="tagbridge-status tagbridge-status--ok"><?php esc_html_e( 'WP Consent API active', 'tagbridge' ); ?></span>
+					<?php elseif ( 'native' === $consent_provider ) : ?>
+						<span class="tagbridge-status tagbridge-status--ok"><?php esc_html_e( 'Built-in consent available', 'tagbridge' ); ?></span>
 					<?php else : ?>
-						<span class="tagbridge-status"><?php esc_html_e( 'WP Consent API not installed', 'tagbridge' ); ?></span>
+						<span class="tagbridge-status"><?php esc_html_e( 'External consent provider unavailable', 'tagbridge' ); ?></span>
 					<?php endif; ?>
 				</div>
 				<div class="tagbridge-card__body">
 					<p class="tagbridge-card__lead">
-						<?php esc_html_e( 'Control how Tagbridge integrations wait for visitor consent when using a WordPress Consent API compatible banner.', 'tagbridge' ); ?>
+						<?php esc_html_e( 'Use Tagbridge’s built-in privacy banner or connect an existing WordPress Consent API compatible provider.', 'tagbridge' ); ?>
 					</p>
+
+					<div class="tagbridge-field">
+						<label class="tagbridge-label" for="tagbridge-global-consent-provider"><?php esc_html_e( 'Consent provider', 'tagbridge' ); ?></label>
+						<select id="tagbridge-global-consent-provider" class="tagbridge-input" name="tagbridge_global[consent_provider]">
+							<option value="auto" <?php selected( $provider_choice, 'auto' ); ?>><?php esc_html_e( 'Automatic: use an existing provider or Tagbridge', 'tagbridge' ); ?></option>
+							<option value="native" <?php selected( $provider_choice, 'native' ); ?>><?php esc_html_e( 'Tagbridge built-in consent banner', 'tagbridge' ); ?></option>
+							<option value="external" <?php selected( $provider_choice, 'external' ); ?>><?php esc_html_e( 'External WordPress Consent API provider', 'tagbridge' ); ?></option>
+						</select>
+						<p class="tagbridge-help tagbridge-help--field"><?php esc_html_e( 'The built-in banner records optional service choices and lets visitors change them later. It controls Tagbridge integrations only. Choose external if another consent banner already manages your site.', 'tagbridge' ); ?></p>
+					</div>
 
 					<div class="tagbridge-field">
 						<label class="tagbridge-label" for="tagbridge-global-consent-mode"><?php esc_html_e( 'Consent behavior', 'tagbridge' ); ?></label>
@@ -916,7 +962,7 @@ final class SettingsPage {
 							</option>
 						</select>
 						<p class="tagbridge-help tagbridge-help--field">
-							<?php esc_html_e( 'Server-side events require consent in both consent modes. Cookieless tracking applies to compatible browser integrations only. Install a WordPress Consent API compatible consent provider to grant consent. Orders without a saved consent snapshot cannot establish consent for delayed server events.', 'tagbridge' ); ?>
+							<?php esc_html_e( 'Server-side events require consent in both consent modes. Cookieless tracking applies only to compatible browser integrations. Off disables the banner and ordinary consent checks; integrations requiring explicit consent remain blocked. Orders without a checkout consent snapshot cannot establish consent for delayed server events.', 'tagbridge' ); ?>
 						</p>
 					</div>
 

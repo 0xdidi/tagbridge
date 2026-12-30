@@ -200,7 +200,7 @@ final class CatalogTest extends TestCase {
 
 		$this->assertStringContainsString( 'notice-success', $notice_output );
 		$this->assertStringContainsString( 'Webhooks is now available in Tagbridge.', $notice_output );
-		$this->assertStringContainsString( 'page=tagbridge&module=webhooks', $notice_output );
+		$this->assertStringContainsString( 'page=tagbridge-integration-webhooks', $notice_output );
 		$this->assertStringContainsString( Notices::DISMISS_LAUNCHED_ARG, $notice_output );
 	}
 

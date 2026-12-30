@@ -22,7 +22,7 @@ final class Consent {
 	 * @return bool
 	 */
 	public static function available() {
-		return Policy::CONSENT_OFF !== GlobalSettings::consent_mode() && PrivacyGate::is_consent_api_active();
+		return Policy::CONSENT_OFF !== GlobalSettings::consent_mode() && PrivacyGate::has_consent_provider();
 	}
 
 	/**

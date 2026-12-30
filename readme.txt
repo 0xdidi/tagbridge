@@ -36,8 +36,8 @@ Tagbridge is an independent, open-source project. It is not affiliated with, end
 = Live integrations =
 
 * **PostHog:** Connect to PostHog Cloud (US or EU) or a self-hosted / reverse-proxy host with live key validation. Control pageviews, autocapture, heatmaps, session recording (with input and WooCommerce customer detail masking), optional JavaScript error capture, person profiles, cookieless mode, identity stitching, queued server-side events with delivery activity, live `tagbridge_test_event` diagnostics, and server-evaluated Feature Flags via the Gutenberg block or `[tagbridge_flag]` shortcode.
-* **Google Analytics 4 (GA4):** Load `gtag.js` with cache-safe Google Consent Mode v2 synchronized to the WordPress Consent API, optional hashed User-ID, automatic `_ga` client-ID stitching into WooCommerce HPOS order meta, and queued server-side Measurement Protocol delivery (`purchase`, `refund`, `begin_checkout`, `view_item`, `add_to_cart`, `view_cart`, `login`, `sign_up`, `generate_lead`) with delivery activity and a built-in `/debug/mp/collect` event-structure validation check. Validation does not verify the API secret or confirm delivery. HTTP receipt does not guarantee GA4 processing.
-* **Microsoft Clarity:** Load Clarity heatmaps and session recordings with cache-safe WordPress Consent API gating (`clarity("consent", ...)`), optional hashed `clarity("identify")`, custom WordPress/WooCommerce session tags (`user_role`, `post_type`, `cart_items`), and `_clck`/`_clsk` cookie registration.
+* **Google Analytics 4 (GA4):** Load `gtag.js` with cache-safe Google Consent Mode v2 synchronized to built-in consent or the WordPress Consent API, optional hashed User-ID, automatic `_ga` client-ID stitching into WooCommerce HPOS order meta, and queued server-side Measurement Protocol delivery (`purchase`, `refund`, `begin_checkout`, `view_item`, `add_to_cart`, `view_cart`, `login`, `sign_up`, `generate_lead`) with delivery activity and a built-in `/debug/mp/collect` event-structure validation check. Validation does not verify the API secret or confirm delivery. HTTP receipt does not guarantee GA4 processing.
+* **Microsoft Clarity:** Load Clarity heatmaps and session recordings with cache-safe consent gating (`clarity("consent", ...)`), optional hashed `clarity("identify")`, custom WordPress/WooCommerce session tags (`user_role`, `post_type`, `cart_items`), and `_clck`/`_clsk` cookie registration.
 * **Meta Pixel & Conversions API:** Optional guest pageview tracking, queued server-side ViewContent, AddToCart, InitiateCheckout, Purchase, Lead, and CompleteRegistration events, configurable event selection and catalog IDs (variation, parent product or SKU), optional hashed email matching, Test Events code, and delivery activity. Marketing consent is required. Optional deduplicated public guest product views share a browser/server event ID. Purchases, checkout, add-to-cart and other conversions remain server-side.
 * **Klaviyo:** Queue Started Checkout, Placed Order, Ordered Product, and optional Account Registered events with stable IDs and explicit marketing consent. Associate events with the customer's email; no automatic email or SMS subscription.
 * **Plausible Analytics:** Consent-aware browser pageviews and optional Product Viewed goal, with personalized tracking script or configured same-origin proxy. No customer identifiers or query strings. Optional Plausible Cloud Purchase revenue goal tracks verified, fresh paid guest receipts from the original consented browser; no delayed payment callback tracking or retries.
@@ -57,10 +57,11 @@ Tagbridge captures WordPress, form, and ecommerce activity once through a shared
 
 Configure global rules once under **Privacy & Settings** and apply them consistently across every browser script and server-side event:
 
-* **WordPress Consent API:** Choose `Off`, `Require consent` (blocks scripts and server events until consent is granted and reacts to live consent updates), or `Cookieless until consent` (compatible browser integrations can run without cookies; server-side events still wait for consent).
+* **Consent behavior:** Choose `Off`, `Require consent` (blocks scripts and server events until consent is granted and reacts to live consent updates), or `Cookieless until consent` (compatible browser integrations can run without cookies; server-side events still wait for consent).
 * **Do Not Track and Global Privacy Control:** Optionally suppress browser and server-side tracking when a visitor signals DNT or GPC, including the `DNT: 1` and `Sec-GPC: 1` request headers.
 * **Exclude user roles:** Skip tracking for selected WordPress roles (such as administrators or editors).
-* **Page-cache safe:** Consent checks run in the browser against live WP Consent API state rather than baking visitor consent into cached HTML.
+* **Built-in consent banner:** No separate plugin required. Visitors can accept, reject, customize optional service categories, and reopen Privacy preferences at any time. Automatic mode uses the WordPress Consent API when available, otherwise Tagbridge’s own banner. You can explicitly select either provider. First-run tool selection defaults to Require consent; existing site settings are preserved.
+* **Page-cache safe:** Consent checks read the visitor’s current choice in the browser rather than baking it into cached HTML.
 
 == Installation ==
 
@@ -167,15 +168,18 @@ When the **Webhooks** module is enabled and configured:
 
 No data is sent to any external service until you enable an integration and save its credentials. Integrations with registered tracking cookies use the WordPress Consent API when available (`wp_add_cookie_info()`), and global controls under **Privacy & Settings** apply across all integrations:
 
-* **WordPress Consent API:** `Off`, `Require consent`, or `Cookieless until consent`. Both consent-enabled modes require consent for server events; cookieless tracking is limited to compatible browser integrations. In these modes, delayed order events need a stored checkout consent snapshot.
+* **Consent behavior:** `Off`, `Require consent`, or `Cookieless until consent`. Both consent-enabled modes require consent for server events; cookieless tracking is limited to compatible browser integrations. In these modes, delayed order events need a stored checkout consent snapshot.
 * **Do Not Track and Global Privacy Control:** Optionally suppress browser and server-side tracking when a visitor signals DNT or GPC, including the `DNT: 1` and `Sec-GPC: 1` request headers.
 * **Exclude user roles:** Skip tracking across browser and server events for selected WordPress roles.
+* **Native consent storage:** A first-party, site-scoped cookie stores optional category choices for 180 days. No visitor identifier or consent history is stored in the cookie. Visitors can reject or change their choices. The banner controls Tagbridge integrations only; other plugins and themes need their own appropriate consent controls. Withdrawal cannot recall earlier deliveries or reliably cancel already queued work.
 * **Webhook delivery storage:** A site-local database table temporarily stores selected event properties (including order and product IDs, totals, product details, and coupon codes) for delivery. Raw form submissions, user context, cookies, email addresses, and credentials are not included. Pending jobs expire after 24 hours; up to five attempts are made. Completed or failed jobs retain metadata-only receipts for up to seven days when the worker runs, within bounded storage. Changing delivery or global privacy settings invalidates pending work, and disabling Webhooks clears the queue and history. Consent is checked at capture; later individual consent withdrawal cannot be detected by a background worker without a session. Requests already in flight may complete.
 * **Local launch alerts:** Selecting **Notify me** on a Coming soon integration stores only the integration slug locally in your WordPress `tagbridge` option; zero external calls are made.
 
 == Changelog ==
 
 = 2.0.0 =
+* Added a built-in visitor consent banner with category preferences, live consent updates, and optional WordPress Consent API integration.
+* Unified integration settings URLs and preserved redirects from earlier links.
 * Added a resumable first-run setup wizard with integration selection, batch enablement, configuration and privacy checklist. Once completed or skipped, setup disappears from primary navigation and can be rerun from Privacy & Settings.
 * Enabled integrations receive native WordPress admin submenu links, removed when disabled.
 * Added Global Privacy Control support alongside Do Not Track and hardened forwarding-header trust for server-side IP attribution.

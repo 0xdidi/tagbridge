@@ -442,7 +442,7 @@ final class WooCommerceSource {
 	 * @return void
 	 */
 	private function dispatch_order_lifecycle( $event_name, $order, array $extra_properties = array(), $idempotency_meta = '' ) {
-		if ( '' !== $idempotency_meta && $order->get_meta( $idempotency_meta ) ) {
+		if ( ! $this->bus->has_subscribers() || ( '' !== $idempotency_meta && $order->get_meta( $idempotency_meta ) ) ) {
 			return;
 		}
 
@@ -459,15 +459,10 @@ final class WooCommerceSource {
 			return;
 		}
 
-		if ( '' !== $idempotency_meta ) {
-			$order->update_meta_data( $idempotency_meta, (string) time() );
-			$order->save();
-		}
-
 		$denied_consent = $order->get_meta( self::ORDER_DENIED_CONSENT_META );
 		$properties     = array_merge( $this->order_properties( $order ), $extra_properties );
 
-		$this->bus->dispatch(
+		$accepted = $this->bus->dispatch(
 			new Event(
 				$event_name,
 				$properties,
@@ -483,6 +478,10 @@ final class WooCommerceSource {
 				'' !== $idempotency_meta ? self::order_event_id( $order, $event_name, (int) ( $extra_properties['refund_id'] ?? 0 ) ) : ''
 			)
 		);
+		if ( $accepted > 0 && '' !== $idempotency_meta ) {
+			$order->update_meta_data( $idempotency_meta, (string) time() );
+			$order->save();
+		}
 	}
 
 	/**

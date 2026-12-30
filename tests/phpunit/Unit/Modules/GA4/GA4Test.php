@@ -203,4 +203,13 @@ final class GA4Test extends TestCase {
 		$this->assertSame( '1111.2222', $captured[0]['client_id'] );
 		$this->assertSame( '42.1730000000', $captured[1]['client_id'] );
 	}
+
+	public function test_api_secret_preserves_backslash_and_blank_means_keep() {
+		Functions\when( 'get_option' )->justReturn( array( 'ga4' => array( 'api_secret' => 'saved' ) ) );
+		Functions\when( 'wp_unslash' )->alias( 'stripslashes' );
+		$this->assertSame( 'saved', Settings::sanitize( array( 'api_secret' => '' ) )['api_secret'] );
+		$this->assertSame( 'a\\b%2F', Settings::sanitize( array( 'api_secret' => 'a\\b%2F' ) )['api_secret'] );
+		$this->assertSame( '', Settings::sanitize( array( 'api_secret_clear' => '1' ) )['api_secret'] );
+		$this->assertFalse( ( new Module() )->handle_event( new Event( Schema::ORDER_COMPLETED ) ) );
+	}
 }

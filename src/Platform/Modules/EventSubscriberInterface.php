@@ -18,7 +18,7 @@ interface EventSubscriberInterface extends ModuleInterface {
 	 * Handle a normalized event dispatched by the EventBus.
 	 *
 	 * @param Event $event Normalized event with properties and delivery context.
-	 * @return void
+	 * @return bool|void False when not accepted; legacy void handlers are counted as accepted.
 	 */
 	public function handle_event( Event $event );
 }

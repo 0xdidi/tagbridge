@@ -28,9 +28,10 @@ final class GlobalSettings {
 	 */
 	public static function defaults() {
 		return array(
-			'excluded_roles' => array(),
-			'consent_mode'   => Policy::CONSENT_OFF,
-			'respect_dnt'    => false,
+			'excluded_roles'   => array(),
+			'consent_mode'     => Policy::CONSENT_OFF,
+			'consent_provider' => 'auto',
+			'respect_dnt'      => false,
 		);
 	}
 
@@ -56,6 +57,9 @@ final class GlobalSettings {
 			$merged['consent_mode'] = Policy::CONSENT_REQUIRE;
 		}
 
+		if ( ! in_array( $merged['consent_provider'], array( 'auto', 'native', 'external' ), true ) ) {
+			$merged['consent_provider'] = 'external';
+		}
 		$merged['respect_dnt'] = ! empty( $merged['respect_dnt'] );
 
 		self::$cache = $merged;
@@ -139,9 +143,13 @@ final class GlobalSettings {
 			$current['excluded_roles'] = array();
 		}
 
-		if ( isset( $input['consent_mode'] ) ) {
+		if ( array_key_exists( 'consent_mode', $input ) ) {
 			$mode                    = is_string( $input['consent_mode'] ) ? sanitize_text_field( wp_unslash( $input['consent_mode'] ) ) : '';
 			$current['consent_mode'] = Policy::is_valid_consent_mode( $mode ) ? $mode : Policy::CONSENT_REQUIRE;
+		}
+
+		if ( array_key_exists( 'consent_provider', $input ) && in_array( $input['consent_provider'], array( 'auto', 'native', 'external' ), true ) ) {
+			$current['consent_provider'] = $input['consent_provider'];
 		}
 
 		if ( isset( $input['present'] ) || array_key_exists( 'respect_dnt', $input ) ) {

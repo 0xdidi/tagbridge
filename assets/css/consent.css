@@ -1,0 +1,18 @@
+.tagbridge-consent{position:fixed;inset:auto 16px 16px 16px;z-index:99990;pointer-events:none;font-family:system-ui,-apple-system,sans-serif;color:#17212b;font-size:14px;line-height:1.5}
+.tagbridge-consent [hidden]{display:none!important}
+.tagbridge-consent-panel{pointer-events:auto;max-width:560px;margin-inline:auto;background:#fff;border:1px solid #d4d9e0;border-radius:12px;padding:20px;box-shadow:0 12px 40px #0002;max-height:calc(100dvh - 32px);overflow:auto}
+.tagbridge-consent h2{font-size:18px;line-height:1.3;margin:0 0 8px;color:inherit}
+.tagbridge-consent p{margin:0 0 10px;font-size:14px;color:inherit}
+.tagbridge-consent .tagbridge-consent-muted{color:#53616e;font-size:13px}
+.tagbridge-consent a{color:#235789;text-decoration:underline}
+.tagbridge-consent-fields{margin:12px 0;padding:12px;border:1px solid #d4d9e0;border-radius:6px}
+.tagbridge-consent-fields legend{font-weight:600;font-size:14px}
+.tagbridge-consent-fields label{display:flex;align-items:center;gap:12px;margin:8px 0;font-size:14px}
+.tagbridge-consent-fields input{width:18px;height:18px;margin:0}
+.tagbridge-consent-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.tagbridge-consent button{pointer-events:auto;border:1px solid #707d8c;background:#fff;color:#17212b;border-radius:6px;padding:9px 13px;font:600 14px/1.25 system-ui,sans-serif;cursor:pointer;text-transform:none;box-shadow:none}
+.tagbridge-consent button:focus-visible,.tagbridge-consent a:focus-visible,.tagbridge-consent input:focus-visible{outline:3px solid #2271b1;outline-offset:2px}
+.tagbridge-consent .tagbridge-consent-primary{border-color:#1c4a72;background:#1c4a72;color:#fff}
+.tagbridge-consent-manage{float:right}
+.tagbridge-consent-error{color:#a42321!important}
+@media(max-width:480px){.tagbridge-consent{inset:auto 8px 8px 8px}.tagbridge-consent-panel{padding:16px}.tagbridge-consent-actions button{flex:1 1 auto}}

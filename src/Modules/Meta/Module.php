@@ -118,15 +118,15 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * Process an authorized normalized conversion.
 	 *
 	 * @param Event $event Event.
-	 * @return void
+	 * @return bool
 	 */
 	public function handle_event( Event $event ) {
 		// When opted in, this public view is captured only by the uncached
 		// first-party browser request. Never send two independent view IDs.
 		if ( Schema::PRODUCT_VIEWED === $event->name() && ProductView::eligible_page() ) {
-			return;
+			return false;
 		}
-		Queue::enqueue( $event );
+		return Queue::enqueue( $event );
 	}
 
 	/**

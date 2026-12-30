@@ -203,7 +203,7 @@ final class Notices {
 
 		if ( 1 === count( $launched ) ) {
 			$ids       = array_keys( $launched );
-			$cta_url   = admin_url( 'admin.php?page=' . SettingsPage::SLUG . '&module=' . rawurlencode( $ids[0] ) );
+			$cta_url   = SettingsPage::module_url( $ids[0] );
 			$cta_label = __( 'Configure', 'tagbridge' );
 		} else {
 			$cta_url   = admin_url( 'admin.php?page=' . SettingsPage::SLUG );

@@ -16,6 +16,7 @@ use Tagbridge\Modules\PostHog\Connection\Validator;
 use Tagbridge\Modules\PostHog\Events\Dispatcher;
 use Tagbridge\Modules\PostHog\Flags\FeatureFlagBlock;
 use Tagbridge\Modules\PostHog\Frontend\Enqueue;
+use Tagbridge\Platform\Admin\SettingsPage;
 use Tagbridge\Platform\Modules\ConfigurableModule;
 use Tagbridge\Platform\Delivery\Destination;
 use Tagbridge\Platform\Modules\EventSubscriberInterface;
@@ -208,7 +209,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			60
 		);
 
-		wp_safe_redirect( admin_url( 'admin.php?page=tagbridge&module=' . self::ID ) );
+		wp_safe_redirect( SettingsPage::module_url( self::ID ) );
 		exit;
 	}
 
@@ -236,7 +237,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * Handle a normalized event dispatched from the shared EventBus.
 	 *
 	 * @param Event $event Normalized event.
-	 * @return void
+	 * @return bool
 	 */
 	public function handle_event( Event $event ) {
 		$cookieless = (bool) $event->context( 'cookieless', false );
@@ -250,19 +251,18 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$user    = ( $user_id > 0 && function_exists( 'get_userdata' ) ) ? get_userdata( $user_id ) : null;
 				}
 				if ( ! is_object( $user ) || empty( $user->ID ) ) {
-					return;
+					return false;
 				}
 
 				$distinct_id = ! empty( Settings::identity()['identify_logged_in'] ) ? Identity::stable_id_for_user( (int) $user->ID ) : $this->visitor_distinct_id();
 				if ( '' === $distinct_id ) {
-					return;
+					return false;
 				}
 				if ( ! $cookieless ) {
 					$this->sync_person( $user, $distinct_id );
 				}
 
-				$this->dispatcher()->enqueue( $event, $distinct_id );
-				break;
+				return $this->dispatcher()->enqueue( $event, $distinct_id );
 
 			case Schema::FORM_SUBMITTED:
 			case Schema::PRODUCT_VIEWED:
@@ -270,9 +270,9 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			case Schema::CART_VIEWED:
 				$distinct_id = $this->visitor_distinct_id();
 				if ( '' !== $distinct_id ) {
-					$this->dispatcher()->enqueue( $event, $distinct_id );
+					return $this->dispatcher()->enqueue( $event, $distinct_id );
 				}
-				break;
+				return false;
 
 			case Schema::CHECKOUT_STARTED:
 				$order       = $event->context( 'order' );
@@ -284,9 +284,9 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$distinct_id = $this->visitor_distinct_id();
 				}
 				if ( '' !== $distinct_id ) {
-					$this->dispatcher()->enqueue( $event, $distinct_id );
+					return $this->dispatcher()->enqueue( $event, $distinct_id );
 				}
-				break;
+				return false;
 
 			case Schema::ORDER_COMPLETED:
 			case Schema::ORDER_REFUNDED:
@@ -301,9 +301,9 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$distinct_id = $user_id > 0 && ! empty( Settings::identity()['identify_logged_in'] ) ? Identity::stable_id_for_user( $user_id ) : 'wc_order_' . (int) $event->context( 'order_id', 0 );
 				}
 
-				$this->dispatcher()->enqueue( $event, $distinct_id, false );
-				break;
+				return $this->dispatcher()->enqueue( $event, $distinct_id, false );
 		}
+		return false;
 	}
 
 	/**

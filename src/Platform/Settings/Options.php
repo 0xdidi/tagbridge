@@ -56,6 +56,30 @@ final class Options {
 	}
 
 	/**
+	 * Keep the settings option out of the autoloaded option cache.
+	 *
+	 * @param array $all Complete settings.
+	 * @return void
+	 */
+	private static function persist( array $all ) {
+		$all['_autoload_migrated'] = 1;
+		update_option( self::OPTION_KEY, $all, false );
+		self::$cache = null;
+	}
+
+	/**
+	 * Migrate existing nonempty options once; leave fresh installations fresh.
+	 *
+	 * @return void
+	 */
+	public static function maybe_migrate_autoload() {
+		$all = self::all();
+		if ( ! empty( $all ) && empty( $all['_autoload_migrated'] ) ) {
+			self::persist( $all );
+		}
+	}
+
+	/**
 	 * Whether a module is enabled. Falls back to the supplied default when the
 	 * site owner has never toggled it.
 	 *
@@ -85,7 +109,7 @@ final class Options {
 			$all['modules'] = array();
 		}
 		$all['modules'][ $id ] = (bool) $on;
-		update_option( self::OPTION_KEY, $all, false );
+		self::persist( $all );
 		self::$cache = null;
 	}
 
@@ -111,7 +135,7 @@ final class Options {
 		self::flush_cache();
 		$all        = self::all();
 		$all[ $id ] = $data;
-		update_option( self::OPTION_KEY, $all, false );
+		self::persist( $all );
 		self::$cache = null;
 	}
 
@@ -135,7 +159,7 @@ final class Options {
 		self::flush_cache();
 		$all           = self::all();
 		$all['global'] = $data;
-		update_option( self::OPTION_KEY, $all, false );
+		self::persist( $all );
 		self::$cache = null;
 	}
 
@@ -186,7 +210,7 @@ final class Options {
 		}
 
 		$all['watchlist'] = $list;
-		update_option( self::OPTION_KEY, $all, false );
+		self::persist( $all );
 		self::$cache = null;
 	}
 }
