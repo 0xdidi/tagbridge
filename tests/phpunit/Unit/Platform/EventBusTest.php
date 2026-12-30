@@ -107,7 +107,7 @@ final class EventBusTest extends TestCase {
 			public function boot() {}
 
 			public function handle_event( Event $event ) {
-				call_user_func( $this->callback, $event );
+				return call_user_func( $this->callback, $event );
 			}
 		};
 	}
@@ -230,6 +230,23 @@ final class EventBusTest extends TestCase {
 		$bus->dispatch( $event );
 
 		$this->assertFalse( $seen['stats'] );
-		$this->assertTrue( $seen['ads'] );
+		$this->assertArrayNotHasKey( 'ads', $seen );
+	}
+
+	public function test_counts_only_accepted_subscribers() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		$bus = new EventBus();
+		foreach ( array( false, true, null ) as $index => $result ) {
+			$bus->subscribe(
+				$this->make_subscriber(
+					'sub' . $index,
+					ConsentCategory::STATISTICS,
+					static function () use ( $result ) {
+						return $result;
+					}
+				)
+			);
+		}
+		$this->assertSame( 2, $bus->dispatch( new Event( 'order_completed' ) ) );
 	}
 }

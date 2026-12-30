@@ -456,7 +456,7 @@ final class WooCommerceSource {
 	 * @throws \Throwable Re-thrown from the EventBus after releasing the claim.
 	 */
 	private function dispatch_order_lifecycle( $event_name, $order, array $extra_properties = array(), $idempotency_meta = '' ) {
-		if ( '' !== $idempotency_meta && ! $this->claim_idempotency( $order, $idempotency_meta ) ) {
+		if ( ! $this->bus->has_subscribers() ) {
 			return;
 		}
 
@@ -469,8 +469,7 @@ final class WooCommerceSource {
 			}
 		}
 
-		if ( $excluded ) {
-			$this->release_idempotency( $order, $idempotency_meta );
+		if ( $excluded || ( '' !== $idempotency_meta && ! $this->claim_idempotency( $order, $idempotency_meta ) ) ) {
 			return;
 		}
 
@@ -490,7 +489,8 @@ final class WooCommerceSource {
 						'skip_session_consent'      => true,
 						'denied_consent_categories' => $denied_consent,
 						'excluded'                  => false,
-					)
+					),
+					'' !== $idempotency_meta ? 'wc_' . $event_name . '_' . (int) $order->get_id() . ( isset( $extra_properties['refund_id'] ) ? '_' . (int) $extra_properties['refund_id'] : '' ) : ''
 				)
 			);
 		} catch ( \Throwable $e ) {

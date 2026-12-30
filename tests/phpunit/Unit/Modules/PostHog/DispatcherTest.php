@@ -35,14 +35,14 @@ final class DispatcherTest extends TestCase {
 		);
 		Functions\when( 'apply_filters' )->alias(
 			static function ( $tag, $value ) {
-				return $value;
+				return 'tagbridge_trusted_proxy_header' === $tag ? 'HTTP_CF_CONNECTING_IP' : $value;
 			}
 		);
 	}
 
 	protected function tearDown(): void {
 		$_COOKIE = array();
-		unset( $_SERVER['HTTP_USER_AGENT'], $_SERVER['HTTP_CF_CONNECTING_IP'] );
+		unset( $_SERVER['HTTP_USER_AGENT'], $_SERVER['HTTP_CF_CONNECTING_IP'], $_SERVER['REMOTE_ADDR'] );
 		Options::flush_cache();
 		GlobalSettings::flush_cache();
 		Settings::flush_cache();

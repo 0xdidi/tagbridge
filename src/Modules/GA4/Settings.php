@@ -164,7 +164,7 @@ final class Settings {
 			// Blank means "keep the saved secret" (never echoed into the
 			// form). Strip only control characters; sanitize_text_field()
 			// would mangle secrets containing %-encoded sequences.
-			$secret = trim( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', wp_unslash( $input['api_secret'] ) ) );
+			$secret = trim( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $input['api_secret'] ) );
 			if ( '' !== $secret ) {
 				$current['api_secret'] = $secret;
 			}

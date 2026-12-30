@@ -79,6 +79,7 @@ final class Options {
 	 * @return void
 	 */
 	private static function persist( array $all ) {
+		$all['_autoload_migrated'] = 1;
 		update_option( self::OPTION_KEY, $all, false );
 		self::$cache = $all;
 	}

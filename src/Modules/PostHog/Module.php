@@ -229,7 +229,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * Handle a normalized event dispatched from the shared EventBus.
 	 *
 	 * @param Event $event Normalized event.
-	 * @return void
+	 * @return bool
 	 */
 	public function handle_event( Event $event ) {
 		$properties               = $event->properties();
@@ -245,7 +245,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$user    = ( $user_id > 0 && function_exists( 'get_userdata' ) ) ? get_userdata( $user_id ) : null;
 				}
 				if ( ! is_object( $user ) || empty( $user->ID ) ) {
-					return;
+					return false;
 				}
 
 				$distinct_id = Identity::stable_id_for_user( (int) $user->ID );
@@ -253,8 +253,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$this->sync_person( $user, $distinct_id );
 				}
 
-				$this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
-				break;
+				return $this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
 
 			case Schema::FORM_SUBMITTED:
 			case Schema::PRODUCT_VIEWED:
@@ -262,9 +261,9 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			case Schema::CART_VIEWED:
 				$distinct_id = $this->visitor_distinct_id();
 				if ( '' !== $distinct_id ) {
-					$this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
+					return $this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
 				}
-				break;
+				return false;
 
 			case Schema::CHECKOUT_STARTED:
 				$order       = $event->context( 'order' );
@@ -276,9 +275,9 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$distinct_id = $this->visitor_distinct_id();
 				}
 				if ( '' !== $distinct_id ) {
-					$this->dispatcher()->capture( Schema::CHECKOUT_STARTED, $distinct_id, $properties );
+					return $this->dispatcher()->capture( Schema::CHECKOUT_STARTED, $distinct_id, $properties );
 				}
-				break;
+				return false;
 
 			case Schema::ORDER_COMPLETED:
 			case Schema::ORDER_REFUNDED:
@@ -293,9 +292,9 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$distinct_id = $user_id > 0 ? Identity::stable_id_for_user( $user_id ) : 'wc_order_' . (int) $event->context( 'order_id', 0 );
 				}
 
-				$this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
-				break;
+				return $this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
 		}
+		return false;
 	}
 
 	/**

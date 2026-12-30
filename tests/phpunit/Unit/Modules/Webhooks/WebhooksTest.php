@@ -166,6 +166,9 @@ final class WebhooksTest extends TestCase {
 			)
 		);
 		$this->assertSame( 'whsec_new%2Fsecret', $replaced['secret'] );
+		$this->assertArrayNotHasKey( '_endpoint_url_invalid', $replaced );
+		Functions\when( 'wp_unslash' )->alias( 'stripslashes' );
+		$this->assertSame( 'a\\b%2F', Settings::sanitize( array( 'secret' => 'a\\b%2F' ) )['secret'] );
 		$this->assertSame( 'https://hooks.example.com/in?sig=%2Fabc%3D', $replaced['endpoint_url'] );
 
 		$cleared = Settings::sanitize(

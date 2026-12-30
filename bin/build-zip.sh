@@ -26,9 +26,7 @@ rm -rf "${DEST}/assets/img"
 cp "${ROOT}/composer.json" "${DEST}/"
 cp "${ROOT}/composer.lock" "${DEST}/"
 ( cd "${DEST}" && composer install --no-dev --optimize-autoloader --no-scripts --no-interaction --quiet )
-# Composer manifests are build inputs, not runtime files. Coming-soon icons
-# stay: the hub renders them for upcoming integrations.
-rm -f "${DEST}/composer.json" "${DEST}/composer.lock"
+# Keep Composer manifests alongside bundled dependencies.
 
 find "${DEST}" -name ".DS_Store" -delete
 find "${DEST}" -name ".gitkeep" -delete

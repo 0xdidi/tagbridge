@@ -545,4 +545,23 @@ final class WooCommerceSourceTest extends TestCase {
 		( new WooCommerceSource( $bus ) )->on_order_completed( 603 );
 		$this->assertCount( 0, $events );
 	}
+
+	public function test_stale_claim_retries_with_stable_occurrence_id() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$order = $this->make_order( 604, 0, 60.00, array( WooCommerceSource::ORDER_COMPLETED_TRACKED_META => 'pending:1' ) );
+		Functions\when( 'wc_get_order' )->justReturn( $order );
+		$bus    = new EventBus();
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 604 );
+		$this->assertSame( 0, $order->saves );
+		$events = array();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$source->on_order_completed( 604 );
+		$this->assertCount( 1, $events );
+		$first_id = $events[0]->id();
+		$order->delete_meta_data( WooCommerceSource::ORDER_COMPLETED_TRACKED_META );
+		$source->on_order_completed( 604 );
+		$this->assertSame( $first_id, $events[1]->id() );
+	}
 }

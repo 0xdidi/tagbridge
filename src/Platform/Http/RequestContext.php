@@ -13,45 +13,6 @@ namespace Tagbridge\Platform\Http;
 final class RequestContext {
 
 	/**
-	 * Whether forwarding headers may be trusted for this request.
-	 *
-	 * CF-Connecting-IP / X-Real-IP / X-Forwarded-For are plain request
-	 * headers: any direct visitor can spoof them. They are only honoured
-	 * when REMOTE_ADDR is a private/reserved address (the request reached
-	 * PHP through a local reverse proxy or CDN tunnel) or when the site
-	 * owner explicitly opts in via the tagbridge_trust_proxy_headers
-	 * filter (e.g. a public-IP load balancer that strips inbound copies
-	 * of these headers).
-	 *
-	 * @param array<string,mixed> $server Server request headers.
-	 * @return bool
-	 */
-	public static function trusts_proxy_headers( array $server ) {
-		$remote  = isset( $server['REMOTE_ADDR'] ) && is_string( $server['REMOTE_ADDR'] ) ? trim( $server['REMOTE_ADDR'] ) : '';
-		$trusted = '' !== $remote
-			&& false !== filter_var( $remote, FILTER_VALIDATE_IP )
-			&& false === filter_var( $remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
-
-		/**
-		 * Filter whether proxy forwarding headers are trusted.
-		 *
-		 * @param bool                $trusted Whether REMOTE_ADDR looks like a local proxy.
-		 * @param array<string,mixed> $server  Server request headers.
-		 */
-		return (bool) apply_filters( 'tagbridge_trust_proxy_headers', $trusted, $server );
-	}
-
-	/**
-	 * Whether a candidate IP is a usable public visitor address.
-	 *
-	 * @param string $candidate Candidate IP address.
-	 * @return bool
-	 */
-	private static function is_public_ip( $candidate ) {
-		return false !== filter_var( $candidate, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
-	}
-
-	/**
 	 * Resolve the visitor IP across CDNs and reverse proxies.
 	 *
 	 * @param array<string,mixed>|null $server Optional server array (defaults to $_SERVER).
@@ -74,32 +35,31 @@ final class RequestContext {
 			}
 		}
 
-		if ( self::trusts_proxy_headers( $server ) ) {
-			foreach ( array( 'HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP' ) as $header ) {
-				if ( empty( $server[ $header ] ) || ! is_string( $server[ $header ] ) ) {
-					continue;
-				}
-				$candidate = trim( sanitize_text_field( wp_unslash( $server[ $header ] ) ) );
-				if ( self::is_public_ip( $candidate ) ) {
-					return $candidate;
-				}
-			}
+		$remote = isset( $server['REMOTE_ADDR'] ) && is_string( $server['REMOTE_ADDR'] ) ? trim( $server['REMOTE_ADDR'] ) : '';
 
-			if ( ! empty( $server['HTTP_X_FORWARDED_FOR'] ) && is_string( $server['HTTP_X_FORWARDED_FOR'] ) ) {
-				$parts     = array_map( 'trim', explode( ',', sanitize_text_field( wp_unslash( $server['HTTP_X_FORWARDED_FOR'] ) ) ) );
-				$count     = count( $parts );
-				$candidate = $count >= 2 ? $parts[ $count - 2 ] : $parts[0];
-				if ( self::is_public_ip( $candidate ) ) {
-					return $candidate;
-				}
+		/**
+		 * Select one forwarding header from a verified, trusted reverse proxy.
+		 *
+		 * The default trusts no incoming forwarding headers. Only return a
+		 * header when the immediate peer is trusted and overwrites or appends it.
+		 *
+		 * @param string $header Empty string or an allowed server header key.
+		 * @param string $remote Immediate peer address.
+		 * @param array  $server Request headers.
+		 */
+		$header = apply_filters( 'tagbridge_trusted_proxy_header', '', $remote, $server );
+		if ( in_array( $header, array( 'HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP', 'HTTP_X_FORWARDED_FOR' ), true ) && isset( $server[ $header ] ) && is_string( $server[ $header ] ) ) {
+			$parts = 'HTTP_X_FORWARDED_FOR' === $header ? explode( ',', $server[ $header ] ) : array( $server[ $header ] );
+			// The trusted proxy must append the actual preceding peer as the
+			// rightmost entry; never trust a client-supplied earlier hop.
+			$candidate = trim( end( $parts ) );
+			if ( false !== filter_var( $candidate, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+				return $candidate;
 			}
 		}
 
-		if ( ! empty( $server['REMOTE_ADDR'] ) && is_string( $server['REMOTE_ADDR'] ) ) {
-			$remote = trim( sanitize_text_field( wp_unslash( $server['REMOTE_ADDR'] ) ) );
-			if ( self::is_public_ip( $remote ) ) {
-				return $remote;
-			}
+		if ( false !== filter_var( $remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+			return $remote;
 		}
 
 		return '';

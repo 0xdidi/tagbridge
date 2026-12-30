@@ -135,11 +135,11 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * Handle a normalized event from the shared EventBus.
 	 *
 	 * @param Event $event Normalized event.
-	 * @return void
+	 * @return bool
 	 */
 	public function handle_event( Event $event ) {
 		if ( ! Settings::is_mp_configured() ) {
-			return;
+			return false;
 		}
 
 		$user_id   = Dispatcher::hashed_user_id( (int) $event->context( 'user_id', 0 ) );
@@ -150,7 +150,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			if ( is_object( $order ) && method_exists( $order, 'get_meta' ) ) {
 				$client_id = (string) $order->get_meta( self::ORDER_CLIENT_ID_META );
 			}
-			if ( '' === $client_id ) {
+			if ( '' === $client_id && ! $event->context( 'skip_session_consent', false ) ) {
 				$cid       = Dispatcher::cookie_client_id();
 				$client_id = null !== $cid ? $cid : '';
 			}
@@ -164,10 +164,10 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 		}
 
 		if ( '' === $client_id ) {
-			return;
+			return false;
 		}
 
-		Dispatcher::send( $event, $client_id, $user_id, false );
+		return ! empty( Dispatcher::send( $event, $client_id, $user_id, false )['ok'] );
 	}
 
 	/**

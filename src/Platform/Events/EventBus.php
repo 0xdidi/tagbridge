@@ -107,7 +107,7 @@ final class EventBus {
 				$eval = PrivacyGate::decision( $category, $wp_user );
 			}
 
-			if ( empty( $eval['allowed'] ) ) {
+			if ( empty( $eval['allowed'] ) || ! empty( $eval['cookieless'] ) ) {
 				continue;
 			}
 
@@ -118,8 +118,9 @@ final class EventBus {
 			);
 
 			try {
-				$subscriber->handle_event( $scoped_event );
-				++$accepted;
+				if ( false !== $subscriber->handle_event( $scoped_event ) ) {
+					++$accepted;
+				}
 			} catch ( \Throwable $e ) {
 				$this->log( $subscriber->id() . ' failed on ' . $event->name() . ': ' . $e->getMessage() );
 			}

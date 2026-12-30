@@ -105,10 +105,10 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * Handle a normalized event from the shared EventBus.
 	 *
 	 * @param Event $event Normalized event.
-	 * @return void
+	 * @return bool
 	 */
 	public function handle_event( Event $event ) {
-		Dispatcher::send( $event, false );
+		return ! empty( Dispatcher::send( $event, false )['ok'] );
 	}
 
 	/**

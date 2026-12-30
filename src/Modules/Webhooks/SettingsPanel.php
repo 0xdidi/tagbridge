@@ -122,10 +122,10 @@ final class SettingsPanel {
 							<?php esc_html_e( 'When set, Tagbridge signs the raw JSON body using HMAC-SHA256 in the X-Tagbridge-Signature header (sha256=...). The saved secret is never shown; enter a new one to replace it.', 'tagbridge' ); ?>
 						</p>
 						<?php if ( $has_secret ) : ?>
-							<label class="tagbridge-help tagbridge-help--field">
+							<p class="tagbridge-help tagbridge-help--field"><label>
 								<input type="checkbox" name="<?php echo esc_attr( $this->field( 'secret_clear' ) ); ?>" value="1" />
 								<?php esc_html_e( 'Remove the saved signing secret', 'tagbridge' ); ?>
-							</label>
+							</label></p>
 						<?php endif; ?>
 					</div>
 				</div>

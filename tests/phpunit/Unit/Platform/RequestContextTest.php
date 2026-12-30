@@ -37,47 +37,30 @@ final class RequestContextTest extends TestCase {
 		parent::tearDown();
 	}
 
-	public function test_prefers_cf_connecting_ip_behind_a_local_proxy() {
+	public function test_ignores_spoofed_forwarding_headers_on_direct_request() {
 		$ip = RequestContext::client_ip(
 			array(
-				'HTTP_CF_CONNECTING_IP' => '8.8.8.8',
-				'HTTP_X_REAL_IP'        => '1.1.1.1',
-				'REMOTE_ADDR'           => '10.0.0.1',
+				'HTTP_CF_CONNECTING_IP' => '203.0.113.10',
+				'HTTP_X_REAL_IP'        => '198.51.100.20',
+				'REMOTE_ADDR'           => '192.0.2.30',
 			)
 		);
-		$this->assertSame( '8.8.8.8', $ip );
-	}
-
-	public function test_ignores_spoofable_forwarding_headers_from_public_remote_addr() {
-		$ip = RequestContext::client_ip(
-			array(
-				'HTTP_CF_CONNECTING_IP' => '8.8.8.8',
-				'HTTP_X_REAL_IP'        => '1.1.1.1',
-				'HTTP_X_FORWARDED_FOR'  => '9.9.9.9',
-				'REMOTE_ADDR'           => '198.51.100.42',
-			)
-		);
-		$this->assertSame( '198.51.100.42', $ip );
-	}
-
-	public function test_rejects_private_forwarded_ip() {
-		$ip = RequestContext::client_ip(
-			array(
-				'HTTP_CF_CONNECTING_IP' => '192.168.1.50',
-				'REMOTE_ADDR'           => '10.0.0.1',
-			)
-		);
-		$this->assertSame( '', $ip );
+		$this->assertSame( '192.0.2.30', $ip );
 	}
 
 	public function test_extracts_trustworthy_hop_from_x_forwarded_for() {
+		Functions\when( 'apply_filters' )->alias(
+			static function ( $tag, $value ) {
+				return 'tagbridge_trusted_proxy_header' === $tag ? 'HTTP_X_FORWARDED_FOR' : $value;
+			}
+		);
 		$ip = RequestContext::client_ip(
 			array(
-				'HTTP_X_FORWARDED_FOR' => '9.9.9.9, 8.8.4.4, 10.0.0.1',
+				'HTTP_X_FORWARDED_FOR' => '198.51.100.5, 203.0.113.9',
 				'REMOTE_ADDR'          => '10.0.0.1',
 			)
 		);
-		$this->assertSame( '8.8.4.4', $ip );
+		$this->assertSame( '203.0.113.9', $ip );
 	}
 
 	public function test_rejects_private_remote_addr() {

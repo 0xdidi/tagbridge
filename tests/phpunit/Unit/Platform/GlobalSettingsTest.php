@@ -174,4 +174,14 @@ final class GlobalSettingsTest extends TestCase {
 		$this->assertSame( array( false, false ), $autoload_args );
 		$this->assertSame( 'phc_secret', $stored['posthog']['project_api_key'] );
 	}
+
+	public function test_invalid_stored_consent_fails_closed() {
+		foreach ( array( null, array( 'bad' ), '' ) as $mode ) {
+			Functions\when( 'get_option' )->justReturn( array( 'global' => array( 'consent_mode' => $mode ) ) );
+			Options::flush_cache();
+			GlobalSettings::flush_cache();
+			$this->assertSame( Policy::CONSENT_REQUIRE, GlobalSettings::consent_mode() );
+		}
+		$this->assertSame( Policy::CONSENT_REQUIRE, GlobalSettings::sanitize( array( 'consent_mode' => array( 'off' ) ) )['consent_mode'] );
+	}
 }

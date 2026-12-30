@@ -126,10 +126,10 @@ final class SettingsPanel {
 							<?php esc_html_e( 'Create under Admin, Data Streams, Measurement Protocol API secrets. Required only for server-side events. The saved secret is never shown; enter a new one to replace it.', 'tagbridge' ); ?>
 						</p>
 						<?php if ( $has_api_secret ) : ?>
-							<label class="tagbridge-help tagbridge-help--field">
+							<p class="tagbridge-help tagbridge-help--field"><label>
 								<input type="checkbox" name="<?php echo esc_attr( $this->field( 'api_secret_clear' ) ); ?>" value="1" />
 								<?php esc_html_e( 'Remove the saved API secret', 'tagbridge' ); ?>
-							</label>
+							</label></p>
 						<?php endif; ?>
 					</div>
 				</div>

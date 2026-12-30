@@ -193,7 +193,7 @@ final class Resolver {
 				return false;
 			}
 		}
-		return 1 === preg_match( '/^[A-Za-z0-9][A-Za-z0-9._:\-]*$/', $distinct_id );
+		return 1 === preg_match( '/\A[A-Za-z0-9][A-Za-z0-9._:\-]*\z/', $distinct_id );
 	}
 
 	/**

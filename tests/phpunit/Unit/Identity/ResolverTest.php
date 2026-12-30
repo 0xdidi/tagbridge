@@ -137,4 +137,11 @@ final class ResolverTest extends TestCase {
 		$this->assertFalse( Resolver::is_valid_anonymous_id( 'wp_' . str_repeat( 'a', 64 ) ) );
 		$this->assertTrue( Resolver::is_valid_anonymous_id( '0190a1b2-3c4d-7e5f-8a9b-0c1d2e3f4a5b' ) );
 	}
+
+	public function test_rejects_trailing_newline_and_internal_ids() {
+		$this->assertFalse( Resolver::is_valid_anonymous_id( "anon-1\n" ) );
+		$this->assertFalse( Resolver::is_valid_anonymous_id( 'wc_sess_123' ) );
+		$this->assertFalse( Resolver::is_valid_anonymous_id( str_repeat( 'a', 201 ) ) );
+		$this->assertFalse( Resolver::is_valid_anonymous_id( array() ) );
+	}
 }

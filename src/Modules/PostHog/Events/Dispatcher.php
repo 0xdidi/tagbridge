@@ -66,28 +66,30 @@ final class Dispatcher {
 	 * @param string              $event_key   Settings/event key (Schema key).
 	 * @param string              $distinct_id Resolved distinct id.
 	 * @param array<string,mixed> $properties  Event properties.
-	 * @return void
+	 * @return bool
 	 */
 	public function capture( $event_key, $distinct_id, array $properties = array() ) {
 		if ( '' === (string) $distinct_id || ! Settings::is_server_event_enabled( $event_key ) ) {
-			return;
+			return false;
 		}
 
 		$events = Schema::all_events();
 		if ( ! isset( $events[ $event_key ] ) ) {
-			return;
+			return false;
 		}
 
 		$client = $this->client();
 		if ( null === $client ) {
-			return;
+			return false;
 		}
 
 		$properties = $this->prepare_properties( (string) $distinct_id, $properties );
 
 		if ( ! $client->capture( $distinct_id, $events[ $event_key ], $properties ) ) {
 			$this->log( 'capture ' . $event_key . ' failed: ' . $client->last_error() );
+			return false;
 		}
+		return true;
 	}
 
 	/**

@@ -129,4 +129,10 @@ final class PolicyTest extends TestCase {
 			Policy::evaluate_consent( Policy::CONSENT_COOKIELESS, true, true )
 		);
 	}
+
+	public function test_rejects_non_string_consent_modes() {
+		foreach ( array( null, array( 'off' ), true, 0, '' ) as $mode ) {
+			$this->assertFalse( Policy::is_valid_consent_mode( $mode ) );
+		}
+	}
 }
