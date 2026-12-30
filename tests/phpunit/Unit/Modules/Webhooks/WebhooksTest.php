@@ -15,6 +15,7 @@ use Tagbridge\Core\Events\Event;
 use Tagbridge\Core\Events\Schema;
 use Tagbridge\Modules\Webhooks\Dispatcher;
 use Tagbridge\Modules\Webhooks\Module;
+use Tagbridge\Modules\Webhooks\Queue;
 use Tagbridge\Modules\Webhooks\Settings;
 use Tagbridge\Platform\Settings\Options;
 
@@ -85,7 +86,7 @@ final class WebhooksTest extends TestCase {
 		);
 
 		$captured = array();
-		Functions\when( 'wp_remote_post' )->alias(
+		Functions\when( 'wp_safe_remote_post' )->alias(
 			static function ( $url, $args ) use ( &$captured ) {
 				$captured[] = array(
 					'url'  => $url,
@@ -96,6 +97,7 @@ final class WebhooksTest extends TestCase {
 		);
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_header' )->justReturn( '' );
 
 		$skipped = Dispatcher::send( new Event( Schema::PRODUCT_VIEWED, array( 'product_id' => 5 ) ), false );
 		$this->assertFalse( $skipped['ok'] );
@@ -106,6 +108,8 @@ final class WebhooksTest extends TestCase {
 		$this->assertSame( 200, $sent['code'] );
 		$this->assertCount( 1, $captured );
 		$this->assertSame( 'https://hooks.example.com/in', $captured[0]['url'] );
+		$this->assertSame( 0, $captured[0]['args']['redirection'] );
+		$this->assertTrue( $captured[0]['args']['blocking'] );
 		$this->assertSame(
 			Dispatcher::sign( $captured[0]['args']['body'], 'my-secret' ),
 			$captured[0]['args']['headers']['X-Tagbridge-Signature']
@@ -136,5 +140,70 @@ final class WebhooksTest extends TestCase {
 
 		$empty = $module->before_save( $module->sanitize( array( 'endpoint_url' => '' ) ) );
 		$this->assertTrue( $empty['ok'] );
+	}
+
+	public function test_queue_payload_is_allowlisted_and_does_not_include_raw_context() {
+		$event   = new Event(
+			Schema::ORDER_COMPLETED,
+			array(
+				'order_id' => 99,
+				'value'    => 25.0,
+				'email'    => 'private@example.test',
+				'products' => array(
+					array(
+						'product_id'     => 4,
+						'price'          => 25.0,
+						'quantity'       => 1,
+						'customer_phone' => 'not exported',
+					),
+				),
+			),
+			array(
+				'source' => 'woocommerce',
+				'user'   => array( 'email' => 'private@example.test' ),
+			),
+			'stable-99'
+		);
+		$payload = Queue::payload( $event );
+
+		$this->assertSame( 'stable-99', $payload['event_id'] );
+		$this->assertSame( 99, $payload['properties']['order_id'] );
+		$this->assertArrayNotHasKey( 'email', $payload['properties'] );
+		$this->assertArrayNotHasKey( 'user', $payload );
+		$this->assertSame(
+			array(
+				'product_id' => 4,
+				'price'      => 25.0,
+				'quantity'   => 1,
+			),
+			$payload['properties']['products'][0]
+		);
+	}
+
+	public function test_explicit_private_endpoint_uses_direct_http_without_redirects() {
+		Functions\when( 'get_option' )->justReturn(
+			array(
+				'webhooks' => array(
+					'endpoint_url'           => 'http://internal.example.test',
+					'allow_private_endpoint' => true,
+				),
+			)
+		);
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 429 );
+		Functions\when( 'wp_remote_retrieve_header' )->justReturn( '120' );
+		Functions\expect( 'wp_safe_remote_post' )->never();
+		Functions\expect( 'wp_remote_post' )->once()->with(
+			'http://internal.example.test',
+			\Mockery::on(
+				static function ( $args ) {
+					return 0 === $args['redirection'] && true === $args['blocking'];
+				}
+			)
+		)->andReturn( array() );
+
+		$result = Dispatcher::deliver_payload( '{}', 'evt-1', Schema::ORDER_COMPLETED );
+		$this->assertSame( 429, $result['code'] );
+		$this->assertSame( '120', $result['retry_after'] );
 	}
 }

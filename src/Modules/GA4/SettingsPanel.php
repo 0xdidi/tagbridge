@@ -42,6 +42,7 @@ final class SettingsPanel {
 			'connection' => __( 'Connection', 'tagbridge' ),
 			'tracking'   => __( 'Tracking', 'tagbridge' ),
 			'server'     => __( 'Server events', 'tagbridge' ),
+			'activity'   => __( 'Activity', 'tagbridge' ),
 		);
 	}
 
@@ -140,7 +141,7 @@ final class SettingsPanel {
 				</div>
 				<div class="tagbridge-card__body">
 					<p class="tagbridge-help">
-						<?php esc_html_e( 'Validate your Measurement ID and API secret against GA4 /debug/mp/collect without recording a real event.', 'tagbridge' ); ?>
+						<?php esc_html_e( 'Check the event structure using the Google validation endpoint. It records no real event and does not verify your API secret.', 'tagbridge' ); ?>
 					</p>
 					<button
 						type="submit"
@@ -231,6 +232,9 @@ final class SettingsPanel {
 					?>
 				</div>
 			</section>
+		</div>
+		<div class="tagbridge-panel" id="tagbridge-panel-<?php echo esc_attr( $this->id ); ?>-activity" role="tabpanel" aria-labelledby="tagbridge-tab-<?php echo esc_attr( $this->id ); ?>-activity" tabindex="0" hidden>
+			<?php \Tagbridge\Platform\Delivery\Activity::render( $this->id, __( 'Accepted means the HTTP request was received, not that Google processed the event. Only explicit rate limits are retried; ambiguous failures are not resent.', 'tagbridge' ) ); ?>
 		</div>
 		<?php
 	}

@@ -52,6 +52,14 @@ final class Identity {
 
 		$distinct_id = Resolver::parse_distinct_id( $raw );
 
+		// An identified cookie must match the current WordPress principal. A
+		// stale cookie must not attribute the next guest's activity to that user.
+		if ( null !== $distinct_id && 0 === strpos( $distinct_id, Resolver::USER_ID_PREFIX ) ) {
+			$identity = self::current_user_identity();
+			if ( ! $identity || $identity['distinct_id'] !== $distinct_id ) {
+				return null;
+			}
+		}
 		return null === $distinct_id ? null : sanitize_text_field( $distinct_id );
 	}
 
@@ -187,7 +195,7 @@ final class Identity {
 		}
 
 		$customer_id = sanitize_text_field( (string) $wc->session->get_customer_id() );
-		return '' !== $customer_id ? 'wc_sess_' . $customer_id : null;
+		return '' !== $customer_id && ! ctype_digit( $customer_id ) ? 'wc_sess_' . $customer_id : null;
 	}
 
 	/**

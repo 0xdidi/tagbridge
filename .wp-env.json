@@ -1,10 +1,15 @@
 {
 	"$schema": "https://schemas.wp.org/trunk/wp-env.json",
-	"core": null,
+	"core": "https://wordpress.org/wordpress-7.2.zip",
 	"phpVersion": "8.2",
-	"plugins": [ "." ],
+	"plugins": [
+		".",
+		"https://downloads.wordpress.org/plugin/woocommerce.11.4.2.zip"
+	],
 	"config": {
 		"WP_DEBUG": true,
+		"WP_MEMORY_LIMIT": "512M",
+		"WP_MAX_MEMORY_LIMIT": "512M",
 		"WP_DEBUG_LOG": true,
 		"WP_DEBUG_DISPLAY": false,
 		"SCRIPT_DEBUG": true
@@ -15,7 +20,9 @@
 	"env": {
 		"tests": {
 			"config": {
-				"WP_DEBUG": true
+				"WP_DEBUG": true,
+				"TAGBRIDGE_DELIVERY_SMOKE_TEST": true,
+				"DISABLE_WP_CRON": true
 			}
 		}
 	}

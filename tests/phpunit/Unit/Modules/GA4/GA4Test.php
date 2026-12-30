@@ -148,4 +148,59 @@ final class GA4Test extends TestCase {
 		$this->assertTrue( $module->before_save( array( 'measurement_id' => 'G-ABC12345' ) )['ok'] );
 		$this->assertTrue( $module->before_save( array( 'measurement_id' => '' ) )['ok'] );
 	}
+
+	public function test_delayed_order_uses_saved_client_id_not_current_request_cookie() {
+		Functions\when( 'get_option' )->justReturn(
+			array(
+				'ga4' => array(
+					'measurement_id' => 'G-SHOP9999',
+					'api_secret'     => 'example_secret',
+				),
+			)
+		);
+		Functions\when( 'add_query_arg' )->alias(
+			static function ( $args, $url ) {
+				return $url . '?' . http_build_query( $args );
+			}
+		);
+		Functions\when( 'is_wp_error' )->justReturn( false );
+
+		$captured = array();
+		Functions\when( 'wp_remote_post' )->alias(
+			static function ( $url, $args ) use ( &$captured ) {
+				$captured[] = json_decode( $args['body'], true );
+				return array( 'response' => array( 'code' => 204 ) );
+			}
+		);
+		$_COOKIE['_ga'] = 'GA1.1.9999.8888';
+		$module         = new Module();
+		$order          = new class() {
+			public function get_meta( $key ) {
+				return Module::ORDER_CLIENT_ID_META === $key ? '1111.2222' : '';
+			}
+		};
+
+		$event      = new Event(
+			Schema::ORDER_COMPLETED,
+			array(
+				'order_id' => 42,
+				'value'    => 20.0,
+				'currency' => 'USD',
+			),
+			array(
+				'order_id'             => 42,
+				'order'                => $order,
+				'skip_session_consent' => true,
+			),
+			'order-event',
+			1730000000
+		);
+		$captured[] = $module::payload( $event );
+		$captured[] = $module::payload( $event->with_context( array( 'order' => null ) ) );
+
+		$this->assertCount( 2, $captured );
+		$this->assertSame( 1730000000000000, $captured[0]['timestamp_micros'] );
+		$this->assertSame( '1111.2222', $captured[0]['client_id'] );
+		$this->assertSame( '42.1730000000', $captured[1]['client_id'] );
+	}
 }

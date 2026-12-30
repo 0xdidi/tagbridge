@@ -12,6 +12,8 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Tagbridge\Core\Identity\Resolver;
+use Tagbridge\Core\Events\Event;
+use Tagbridge\Core\Events\Schema;
 use Tagbridge\Core\Privacy\Policy;
 use Tagbridge\Modules\PostHog\Events\Dispatcher;
 use Tagbridge\Modules\PostHog\Settings;
@@ -42,7 +44,7 @@ final class DispatcherTest extends TestCase {
 
 	protected function tearDown(): void {
 		$_COOKIE = array();
-		unset( $_SERVER['HTTP_USER_AGENT'], $_SERVER['HTTP_CF_CONNECTING_IP'] );
+		unset( $_SERVER['HTTP_USER_AGENT'], $_SERVER['REMOTE_ADDR'] );
 		Options::flush_cache();
 		GlobalSettings::flush_cache();
 		Settings::flush_cache();
@@ -87,11 +89,11 @@ final class DispatcherTest extends TestCase {
 	}
 
 	public function test_stamps_session_id_ip_and_user_agent_onto_server_events() {
-		$now                              = (int) round( microtime( true ) * 1000 );
-		$cookie_name                      = Resolver::cookie_name( 'phc_key_1' );
-		$_COOKIE[ $cookie_name ]          = rawurlencode( '{"distinct_id":"anon-1","$sesid":[' . ( $now - 1000 ) . ',"0190-sess",' . ( $now - 5000 ) . ']}' );
-		$_SERVER['HTTP_USER_AGENT']       = 'Mozilla/5.0 Test';
-		$_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.55';
+		$now                        = (int) round( microtime( true ) * 1000 );
+		$cookie_name                = Resolver::cookie_name( 'phc_key_1' );
+		$_COOKIE[ $cookie_name ]    = rawurlencode( '{"distinct_id":"anon-1","$sesid":[' . ( $now - 1000 ) . ',"0190-sess",' . ( $now - 5000 ) . ']}' );
+		$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 Test';
+		$_SERVER['REMOTE_ADDR']     = '203.0.113.55';
 
 		Functions\when( 'get_option' )->justReturn(
 			array(
@@ -106,5 +108,39 @@ final class DispatcherTest extends TestCase {
 		$this->assertSame( '0190-sess', $props['$session_id'] );
 		$this->assertSame( '203.0.113.55', $props['$ip'] );
 		$this->assertSame( 'Mozilla/5.0 Test', $props['$raw_user_agent'] );
+
+		$delayed = $dispatcher->prepare_properties( 'order-customer', array(), false );
+		$this->assertArrayNotHasKey( '$session_id', $delayed );
+		$this->assertArrayNotHasKey( '$ip', $delayed );
+		$this->assertArrayNotHasKey( '$raw_user_agent', $delayed );
+	}
+	public function test_queued_payload_keeps_occurrence_uuid_and_minimizes_properties() {
+		Functions\when( 'get_option' )->justReturn( array( 'posthog' => array( 'project_api_key' => 'synthetic-key' ) ) );
+		$event      = new Event(
+			Schema::ORDER_COMPLETED,
+			array(
+				'order_id' => 42,
+				'value'    => 25,
+				'email'    => 'private@example.test',
+				'products' => array(
+					array(
+						'product_id' => 4,
+						'address'    => 'private',
+					),
+				),
+			),
+			array(),
+			'synthetic-id',
+			1730000000
+		);
+		$dispatcher = new Dispatcher();
+		$payload    = $dispatcher->payload( $event, 'wp_synthetic', false );
+		$this->assertSame( $payload, $dispatcher->payload( $event, 'wp_synthetic', false ) );
+		$this->assertSame( '2024-10-27T03:33:20+00:00', $payload['timestamp'] );
+		$this->assertSame( 'synthetic-id', $payload['properties']['$insert_id'] );
+		$this->assertSame( array( array( 'product_id' => 4 ) ), $payload['properties']['products'] );
+		$this->assertArrayNotHasKey( 'email', $payload['properties'] );
+		$this->assertArrayNotHasKey( 'api_key', $payload );
+		$this->assertArrayNotHasKey( '$ip', $payload['properties'] );
 	}
 }

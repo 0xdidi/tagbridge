@@ -46,7 +46,7 @@ NOTES="$(mktemp)"
 trap 'rm -f "${NOTES}"' EXIT
 
 cat > "${NOTES}" <<EOF
-Modular analytics, tracking, and webhooks platform for WordPress (PostHog, Google Analytics 4, Microsoft Clarity, and Webhooks).
+WordPress and WooCommerce integration platform for analytics, conversion tracking, consent, and automation.
 
 Install: download \`tagbridge.zip\` below and upload it via Plugins -> Add New -> Upload Plugin (or install directly from WordPress.org).
 
@@ -54,7 +54,7 @@ Install: download \`tagbridge.zip\` below and upload it via Plugins -> Add New -
 
 ${CHANGELOG}
 
-Requires PHP ${REQ_PHP:-8.2}+ and WordPress ${REQ_WP:-5.8}+. WooCommerce optional. Tested up to WordPress ${TESTED_WP:-7.0}.
+Requires PHP ${REQ_PHP:-8.2}+ and WordPress ${REQ_WP:-5.8}+. WooCommerce optional. Tested up to WordPress ${TESTED_WP}.
 EOF
 
 if gh release view "${TAG}" >/dev/null 2>&1; then

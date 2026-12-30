@@ -91,4 +91,13 @@ final class EventTest extends TestCase {
 			$event->to_array()
 		);
 	}
+
+	public function test_stable_ids_are_valid_uuid_v5_and_scoped_by_namespace_and_key() {
+		$id = Event::stable_id( 'site-a', 'order:123:purchase' );
+
+		$this->assertMatchesRegularExpression( '/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $id );
+		$this->assertSame( $id, Event::stable_id( 'site-a', 'order:123:purchase' ) );
+		$this->assertNotSame( $id, Event::stable_id( 'site-b', 'order:123:purchase' ) );
+		$this->assertNotSame( $id, Event::stable_id( 'site-a', 'order:124:purchase' ) );
+	}
 }

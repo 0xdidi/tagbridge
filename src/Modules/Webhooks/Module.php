@@ -99,6 +99,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 */
 	public function boot() {
 		add_action( 'admin_post_' . self::ACTION_TEST, array( $this, 'handle_test_webhook' ) );
+		Queue::register();
 	}
 
 	/**

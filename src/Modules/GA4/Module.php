@@ -14,6 +14,7 @@ use Tagbridge\Core\Privacy\ConsentCategory;
 use Tagbridge\Modules\GA4\Events\Dispatcher;
 use Tagbridge\Modules\GA4\Frontend\Enqueue;
 use Tagbridge\Platform\Modules\ConfigurableModule;
+use Tagbridge\Platform\Delivery\Destination;
 use Tagbridge\Platform\Modules\EventSubscriberInterface;
 
 /**
@@ -110,6 +111,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 */
 	public function boot() {
 		( new Enqueue() )->register();
+		self::destination()->register();
 
 		add_filter( 'tagbridge_order_checkout_meta', array( $this, 'capture_order_client_id' ), 10, 2 );
 		add_action( 'admin_post_' . self::ACTION_TEST, array( $this, 'handle_test_mp' ) );
@@ -138,8 +140,21 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * @return void
 	 */
 	public function handle_event( Event $event ) {
+		$payload = self::payload( $event );
+		if ( null !== $payload ) {
+			self::destination()->enqueue( $event, $payload );
+		}
+	}
+
+	/**
+	 * Resolve a GA4 payload without network or queue side effects.
+	 *
+	 * @param Event $event Canonical event.
+	 * @return array|null
+	 */
+	public static function payload( Event $event ) {
 		if ( ! Settings::is_mp_configured() ) {
-			return;
+			return null;
 		}
 
 		$user_id   = Dispatcher::hashed_user_id( (int) $event->context( 'user_id', 0 ) );
@@ -150,7 +165,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			if ( is_object( $order ) && method_exists( $order, 'get_meta' ) ) {
 				$client_id = (string) $order->get_meta( self::ORDER_CLIENT_ID_META );
 			}
-			if ( '' === $client_id ) {
+			if ( '' === $client_id && ! $event->context( 'skip_session_consent', false ) ) {
 				$cid       = Dispatcher::cookie_client_id();
 				$client_id = null !== $cid ? $cid : '';
 			}
@@ -163,11 +178,31 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			$client_id = null !== $cid ? $cid : '';
 		}
 
-		if ( '' === $client_id ) {
-			return;
-		}
+		return Dispatcher::payload( $event, $client_id, $user_id );
+	}
 
-		Dispatcher::send( $event, $client_id, $user_id, false );
+	/**
+	 * Shared GA4 delivery queue.
+	 *
+	 * @return Destination
+	 */
+	public static function destination() {
+		return new Destination(
+			self::ID,
+			self::ID,
+			ConsentCategory::STATISTICS,
+			false,
+			static function () {
+				Settings::flush_cache();
+				return Settings::is_mp_configured() && ! empty( Settings::server_events()['enabled'] );
+			},
+			array( Settings::class, 'is_server_event_enabled' ),
+			static function ( $row ) {
+				return Dispatcher::deliver( $row['payload'] );
+			},
+			false,
+			false
+		);
 	}
 
 	/**

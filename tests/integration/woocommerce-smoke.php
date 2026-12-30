@@ -1,0 +1,147 @@
+<?php
+/**
+ * WooCommerce product and paid receipt regression using real WC objects.
+ *
+ * @package Tagbridge\Tests
+ */
+
+namespace Tagbridge\Tests\Integration;
+
+use Tagbridge\Modules\Meta\ProductView;
+use Tagbridge\Modules\Meta\Queue;
+use Tagbridge\Modules\Meta\Transport;
+use Tagbridge\Modules\Plausible\Revenue;
+use Tagbridge\Platform\Delivery\Store;
+use Tagbridge\Platform\Settings\GlobalSettings;
+use Tagbridge\Platform\Settings\Options;
+
+if ( ! defined( 'WP_CLI' ) || ! WP_CLI || ! defined( 'TAGBRIDGE_DELIVERY_SMOKE_TEST' ) || ! TAGBRIDGE_DELIVERY_SMOKE_TEST || ! defined( 'TAGBRIDGE_VERSION' ) || ! class_exists( 'WooCommerce' ) || function_exists( 'wp_has_consent' ) ) {
+	exit( 1 );
+}
+require __DIR__ . '/fixtures/marketing-consent.php';
+
+/**
+ * Assert a CLI-only condition.
+ *
+ * @param bool   $condition Result.
+ * @param string $message Failure.
+ * @return void
+ * @throws \RuntimeException On failure.
+ */
+function tagbridge_wc_assert( $condition, $message ) {
+	if ( ! $condition ) {
+		throw new \RuntimeException( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI test only.
+	}
+}
+
+$tagbridge_old = get_option( Options::OPTION_KEY, null );
+tagbridge_wc_assert( empty( Store::recent( 'meta-capi' ) ) && ! Options::is_module_enabled( 'meta-capi' ) && ! Options::is_module_enabled( 'plausible' ), 'Use isolated test site without Meta or Plausible.' );
+$tagbridge_requests = array();
+$tagbridge_mock     = static function ( $pre, $args, $url ) use ( &$tagbridge_requests ) {
+	$meta = 'https://graph.facebook.com/' . Transport::API_VERSION . '/123456789/events' === $url;
+	if ( ! $meta && 'https://plausible.io/api/event' !== $url ) {
+		return new \WP_Error( 'tagbridge_test_blocked', 'Unexpected HTTP request.' );
+	}
+	$tagbridge_requests[] = array(
+		'url'  => $url,
+		'args' => $args,
+	);
+	return array(
+		'headers'  => array(),
+		'body'     => $meta ? '{"events_received":1}' : '',
+		'response' => array(
+			'code'    => $meta ? 200 : 202,
+			'message' => 'Mocked response',
+		),
+		'cookies'  => array(),
+		'filename' => null,
+	);
+};
+add_filter( 'pre_http_request', $tagbridge_mock, 10, 3 );
+// Synthetic orders must never send email from the isolated test site.
+add_filter( 'pre_wp_mail', '__return_true' );
+$tagbridge_product = null;
+$tagbridge_order   = null;
+try {
+	update_option(
+		Options::OPTION_KEY,
+		array(
+			'modules'   => array(
+				'posthog'   => false,
+				'meta-capi' => true,
+				'plausible' => true,
+			),
+			'global'    => array( 'consent_mode' => 'require' ),
+			'meta-capi' => array(
+				'pixel_id'     => '123456789',
+				'access_token' => 'synthetic_token',
+				'paired_views' => true,
+			),
+			'plausible' => array(
+				'script_url'    => 'https://plausible.io/js/pa-test.js',
+				'purchase_goal' => true,
+				'site_domain'   => 'example.test',
+			),
+		)
+	);
+	Options::flush_cache();
+	GlobalSettings::flush_cache();
+	Queue::register();
+	$_SERVER['REMOTE_ADDR']                       = '8.8.8.8';
+	$_SERVER['HTTP_USER_AGENT']                   = 'Synthetic Tagbridge browser';
+	$GLOBALS['tagbridge_test_marketing_consent']  = true;
+	$GLOBALS['tagbridge_test_statistics_consent'] = true;
+
+	$tagbridge_product = new \WC_Product_Simple();
+	$tagbridge_product->set_name( 'Synthetic Tagbridge product' );
+	$tagbridge_product->set_status( 'publish' );
+	$tagbridge_product->set_regular_price( '25' );
+	$tagbridge_product->set_price( '25' );
+	$tagbridge_product->save();
+	$tagbridge_id = $tagbridge_product->get_id();
+	tagbridge_wc_assert( null === ProductView::capture( $tagbridge_id, 'invalid-proof' ), 'A fabricated product proof was accepted.' );
+	$tagbridge_paired = ProductView::capture( $tagbridge_id, ProductView::proof( $tagbridge_id ) );
+	tagbridge_wc_assert( is_array( $tagbridge_paired ) && empty( $tagbridge_requests ), 'Product view did not queue.' );
+	Queue::run();
+	$tagbridge_sent = json_decode( $tagbridge_requests[0]['args']['body'], true );
+	tagbridge_wc_assert( $tagbridge_paired['id'] === $tagbridge_sent['data'][0]['event_id'] && 'ViewContent' === $tagbridge_sent['data'][0]['event_name'], 'Browser and server Meta IDs differ.' );
+
+	$tagbridge_order = wc_create_order();
+	tagbridge_wc_assert( $tagbridge_order instanceof \WC_Order, 'Could not create order.' );
+	$tagbridge_order->add_product( $tagbridge_product, 1 );
+	$tagbridge_order->calculate_totals();
+	Revenue::checkout( $tagbridge_order );
+	$tagbridge_order->set_status( 'processing' );
+	$tagbridge_order->save();
+	$tagbridge_expires  = time() + 180;
+	$tagbridge_method   = new \ReflectionMethod( Revenue::class, 'proof' );
+	$tagbridge_proof    = $tagbridge_method->invoke( null, $tagbridge_order, $tagbridge_expires );
+	$tagbridge_order_id = $tagbridge_order->get_id();
+	tagbridge_wc_assert( ! Revenue::send( $tagbridge_order_id, $tagbridge_expires, 'invalid' ), 'Fabricated receipt proof was accepted.' );
+	$GLOBALS['tagbridge_test_statistics_consent'] = false;
+	tagbridge_wc_assert( ! Revenue::send( $tagbridge_order_id, $tagbridge_expires, $tagbridge_proof ), 'Denied statistics consent was accepted.' );
+	$GLOBALS['tagbridge_test_statistics_consent'] = true;
+	$_SERVER['HTTP_USER_AGENT']                   = 'Unrelated browser';
+	tagbridge_wc_assert( ! Revenue::send( $tagbridge_order_id, $tagbridge_expires, $tagbridge_proof ), 'Unrelated browser was accepted.' );
+	$_SERVER['HTTP_USER_AGENT'] = 'Synthetic Tagbridge browser';
+	tagbridge_wc_assert( Revenue::send( $tagbridge_order_id, $tagbridge_expires, $tagbridge_proof ), 'Verified receipt failed to send.' );
+	tagbridge_wc_assert( ! Revenue::send( $tagbridge_order_id, $tagbridge_expires, $tagbridge_proof ) && 2 === count( $tagbridge_requests ), 'Duplicate Plausible receipt was delivered.' );
+	$tagbridge_sent = json_decode( $tagbridge_requests[1]['args']['body'], true );
+	tagbridge_wc_assert( 'Purchase' === $tagbridge_sent['name'] && ! isset( $tagbridge_sent['order_id'], $tagbridge_sent['email'] ), 'Purchase payload contained identifying data.' );
+	\WP_CLI::success( 'WooCommerce ' . WC_VERSION . ': real product Meta paired event ID, paid guest revenue proof, consent and duplicate suppression passed.' );
+} finally {
+	if ( $tagbridge_order instanceof \WC_Order ) {
+		$tagbridge_order->delete( true );
+	}
+	if ( $tagbridge_product instanceof \WC_Product ) {
+		$tagbridge_product->delete( true );
+	}
+	remove_filter( 'pre_http_request', $tagbridge_mock, 10 );
+	remove_filter( 'pre_wp_mail', '__return_true' );
+	Queue::stop();
+	if ( null === $tagbridge_old ) {
+		delete_option( Options::OPTION_KEY );
+	} else {
+		update_option( Options::OPTION_KEY, $tagbridge_old );
+	}
+}

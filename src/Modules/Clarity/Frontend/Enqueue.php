@@ -78,7 +78,7 @@ final class Enqueue {
 		$project_id   = Settings::project_id();
 		$consent_mode = GlobalSettings::consent_mode();
 		$respect_dnt  = GlobalSettings::respect_dnt();
-		$dnt_head     = $respect_dnt ? "if(navigator.doNotTrack==='1'||window.doNotTrack==='1'){return;}\n" : '';
+		$dnt_head     = $respect_dnt ? "if(navigator.doNotTrack==='1'||window.doNotTrack==='1'||navigator.globalPrivacyControl===true){return;}\n" : '';
 
 		$loader = sprintf(
 			'(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document,"clarity","script",%s);',
@@ -147,7 +147,7 @@ final class Enqueue {
 			$tags['user_role'] = 'guest';
 		}
 
-		if ( function_exists( 'get_post_type' ) ) {
+		if ( is_singular() && function_exists( 'get_post_type' ) ) {
 			$post_type = get_post_type();
 			if ( is_string( $post_type ) && '' !== $post_type ) {
 				$tags['post_type'] = $post_type;

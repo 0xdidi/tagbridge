@@ -137,18 +137,18 @@ final class Notices {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		if ( $this->any_configured() ) {
+		if ( Onboarding::is_complete() || ( ! Onboarding::is_active() && $this->any_configured() ) ) {
 			return;
 		}
 		if ( get_user_meta( get_current_user_id(), self::DISMISS_META, true ) ) {
 			return;
 		}
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		if ( $screen && SettingsPage::hook_suffix() === $screen->id ) {
+		if ( $screen && SettingsPage::is_screen( $screen->id ) ) {
 			return;
 		}
 
-		$setup_url   = admin_url( 'admin.php?page=' . SettingsPage::SLUG );
+		$setup_url   = Onboarding::url();
 		$dismiss_url = wp_nonce_url( add_query_arg( self::DISMISS_ARG, '1' ), self::DISMISS_ARG );
 		?>
 		<div class="notice notice-info">
@@ -188,6 +188,10 @@ final class Notices {
 		$current_page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$current_module = isset( $_GET['module'] ) ? sanitize_key( wp_unslash( $_GET['module'] ) ) : '';
+		if ( str_starts_with( $current_page, SettingsPage::MODULE_PAGE_PREFIX ) ) {
+			$current_module = substr( $current_page, strlen( SettingsPage::MODULE_PAGE_PREFIX ) );
+			$current_page   = SettingsPage::SLUG;
+		}
 		if ( SettingsPage::SLUG === $current_page && '' !== $current_module && 1 === count( $launched ) && isset( $launched[ $current_module ] ) ) {
 			return;
 		}

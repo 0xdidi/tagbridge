@@ -90,63 +90,56 @@ final class Enqueue {
 		 */
 		$config = (array) apply_filters( 'tagbridge_ga4_gtag_config', $config );
 
-		$src      = 'https://www.googletagmanager.com/gtag/js?id=' . rawurlencode( $measurement_id );
-		$js       = "window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}\n";
-		$dnt_head = $respect_dnt ? "if(navigator.doNotTrack==='1'||window.doNotTrack==='1'){return;}\n" : '';
-
-		if ( Policy::CONSENT_OFF !== $consent_mode ) {
-			$js .= $this->consent_mode_v2_js();
-		}
-
-		$js .= 'var s=document.createElement("script");s.async=true;s.src=' . wp_json_encode( $src ) . ';document.head.appendChild(s);' . "\n";
-		$js .= "gtag('js',new Date());\n";
-		$js .= 'gtag("config",' . wp_json_encode( $measurement_id ) . ',' . wp_json_encode( $config ) . ');';
-
-		$wrapped = "(function(){\n" . $dnt_head . $js . "\n})();";
-		wp_print_inline_script_tag( $wrapped, array( 'id' => 'tagbridge-ga4-js' ) );
-	}
-
-	/**
-	 * Build cache-safe Google Consent Mode v2 bootstrap synchronized with WP Consent API.
-	 *
-	 * @return string
-	 */
-	private function consent_mode_v2_js() {
-		$prefix = 'wp_consent';
-		if ( function_exists( 'apply_filters' ) ) {
-			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-			$prefix = (string) apply_filters( 'wp_consent_cookie_prefix', $prefix );
-		}
-
 		$opts = array(
-			'statsCookie' => $prefix . '_' . ConsentCategory::STATISTICS,
-			'mktCookie'   => $prefix . '_' . ConsentCategory::MARKETING,
-			'statsCat'    => ConsentCategory::STATISTICS,
-			'mktCat'      => ConsentCategory::MARKETING,
+			'src'        => 'https://www.googletagmanager.com/gtag/js?id=' . rawurlencode( $measurement_id ),
+			'id'         => $measurement_id,
+			'config'     => $config,
+			'mode'       => $consent_mode,
+			'respectDnt' => $respect_dnt,
+			'statsCat'   => ConsentCategory::STATISTICS,
+			'mktCat'     => ConsentCategory::MARKETING,
 		);
 
+		// The loader is cache-safe: consent is resolved in the visitor's browser.
+		// Basic Consent Mode must not contact Google before statistics consent.
 		$tpl = <<<'JS'
-var cOpts=%s;
-function readC(n){var m=document.cookie.match(new RegExp('(?:^|; )'+n+'=([^;]*)'));return !!m&&decodeURIComponent(m[1])==='allow';}
-function st(ok){return ok?'granted':'denied';}
-var sOk=readC(cOpts.statsCookie),mOk=readC(cOpts.mktCookie);
-gtag('consent','default',{analytics_storage:st(sOk),ad_storage:st(mOk),ad_user_data:st(mOk),ad_personalization:st(mOk)});
-function syncC(){
-var s=typeof window.wp_has_consent==='function'?!!window.wp_has_consent(cOpts.statsCat):readC(cOpts.statsCookie);
-var m=typeof window.wp_has_consent==='function'?!!window.wp_has_consent(cOpts.mktCat):readC(cOpts.mktCookie);
-gtag('consent','update',{analytics_storage:st(s),ad_storage:st(m),ad_user_data:st(m),ad_personalization:st(m)});
+(function(){
+var opts=%s;
+if(opts.respectDnt&&(navigator.doNotTrack==='1'||window.doNotTrack==='1'||navigator.globalPrivacyControl===true)){return;}
+window.dataLayer=window.dataLayer||[];
+function gtag(){window.dataLayer.push(arguments);}
+var started=false;
+function start(){
+if(started){return;}
+started=true;
+gtag('js',new Date());
+gtag('config',opts.id,opts.config);
+var s=document.createElement('script');s.async=true;s.src=opts.src;document.head.appendChild(s);
+}
+if(opts.mode==='off'){start();return;}
+function state(ok){return ok?'granted':'denied';}
+function read(category){return typeof window.wp_has_consent==='function'&&window.wp_has_consent(category)===true;}
+var stats=false,marketing=false;
+function values(){return {analytics_storage:state(stats),ad_storage:state(marketing),ad_user_data:state(marketing),ad_personalization:state(marketing)};}
+gtag('consent','default',values());
+function update(){
+gtag('consent','update',values());
+if(opts.mode!=='require'||stats){start();}
+}
+function sync(){
+stats=read(opts.statsCat);marketing=read(opts.mktCat);update();
 }
 document.addEventListener('wp_listen_for_consent_change',function(e){
 var d=e&&e.detail||{};
-var u={};
-if(d[cOpts.statsCat]==='allow'||d[cOpts.statsCat]==='deny'){u.analytics_storage=st(d[cOpts.statsCat]==='allow');}
-if(d[cOpts.mktCat]==='allow'||d[cOpts.mktCat]==='deny'){var m=st(d[cOpts.mktCat]==='allow');u.ad_storage=m;u.ad_user_data=m;u.ad_personalization=m;}
-if(Object.keys(u).length){gtag('consent','update',u);}
+if(d[opts.statsCat]==='allow'||d[opts.statsCat]==='deny'){stats=d[opts.statsCat]==='allow';}
+if(d[opts.mktCat]==='allow'||d[opts.mktCat]==='deny'){marketing=d[opts.mktCat]==='allow';}
+update();
 });
-if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',syncC);}else{syncC();}
-
+if(opts.mode!=='require'){start();}
+if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',sync);}else{sync();}
+})();
 JS;
 
-		return sprintf( $tpl, wp_json_encode( $opts ) );
+		wp_print_inline_script_tag( sprintf( $tpl, wp_json_encode( $opts, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) ), array( 'id' => 'tagbridge-ga4-js' ) );
 	}
 }

@@ -128,7 +128,7 @@ final class Resolver {
 		}
 
 		$distinct_id = $decoded['distinct_id'];
-		if ( ! is_string( $distinct_id ) || '' === $distinct_id ) {
+		if ( ! is_string( $distinct_id ) || ! preg_match( '/\A[A-Za-z0-9._:-]{1,200}\z/', $distinct_id ) ) {
 			return null;
 		}
 

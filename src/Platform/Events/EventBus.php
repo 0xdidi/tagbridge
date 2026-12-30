@@ -88,8 +88,7 @@ final class EventBus {
 		}
 
 		$skip_session_consent = (bool) $event->context( 'skip_session_consent', false );
-		$denied_categories    = $event->context( 'denied_consent_categories', array() );
-		$denied_categories    = is_array( $denied_categories ) ? $denied_categories : array();
+		$denied_categories    = $event->context( 'denied_consent_categories' );
 		$wp_user              = $event->context( 'wp_user', null );
 		$consent_mode         = GlobalSettings::consent_mode();
 
@@ -97,13 +96,16 @@ final class EventBus {
 			$category = $subscriber->consent_category();
 
 			if ( $skip_session_consent ) {
-				$has_consent = ! in_array( $category, $denied_categories, true );
-				$eval        = Policy::evaluate_consent( $consent_mode, ! $has_consent, $has_consent );
+				$has_snapshot = is_array( $denied_categories );
+				$has_consent  = $has_snapshot && ! in_array( $category, $denied_categories, true );
+				$eval         = Policy::evaluate_consent( $consent_mode, $has_snapshot, $has_consent );
 			} else {
 				$eval = PrivacyGate::decision( $category, $wp_user );
 			}
 
-			if ( empty( $eval['allowed'] ) ) {
+			// The shared server event payload can contain order IDs and other
+			// identifiers. Cookieless browser SDK behavior does not make it anonymous.
+			if ( empty( $eval['allowed'] ) || ! empty( $eval['cookieless'] ) ) {
 				continue;
 			}
 

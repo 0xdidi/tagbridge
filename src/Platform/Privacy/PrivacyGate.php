@@ -46,14 +46,14 @@ final class PrivacyGate {
 	/**
 	 * Whether the current visitor has granted consent for a category.
 	 *
-	 * Defaults to true when the WP Consent API is not installed.
+	 * Missing consent providers cannot establish consent.
 	 *
 	 * @param string $category Consent category slug.
 	 * @return bool
 	 */
 	public static function has_consent( $category ) {
 		if ( ! self::is_consent_api_active() || ! function_exists( 'wp_has_consent' ) ) {
-			return true;
+			return false;
 		}
 		return (bool) wp_has_consent( (string) $category );
 	}
@@ -91,12 +91,12 @@ final class PrivacyGate {
 			return false;
 		}
 
-		if ( ! isset( $_SERVER['HTTP_DNT'] ) ) {
-			return false;
+		foreach ( array( 'HTTP_DNT', 'HTTP_SEC_GPC' ) as $header ) {
+			if ( isset( $_SERVER[ $header ] ) && is_string( $_SERVER[ $header ] ) && Policy::is_dnt_enabled( sanitize_text_field( wp_unslash( $_SERVER[ $header ] ) ) ) ) {
+				return true;
+			}
 		}
-
-		$dnt = sanitize_text_field( wp_unslash( $_SERVER['HTTP_DNT'] ) );
-		return Policy::is_dnt_enabled( $dnt );
+		return false;
 	}
 
 	/**
@@ -108,7 +108,7 @@ final class PrivacyGate {
 	 * @return string[]
 	 */
 	public static function denied_consent_categories() {
-		if ( Policy::CONSENT_OFF === GlobalSettings::consent_mode() || ! self::is_consent_api_active() ) {
+		if ( Policy::CONSENT_OFF === GlobalSettings::consent_mode() ) {
 			return array();
 		}
 
@@ -144,7 +144,7 @@ final class PrivacyGate {
 			);
 		} else {
 			$api_active  = self::is_consent_api_active();
-			$has_consent = ( $api_active && function_exists( 'wp_has_consent' ) ) ? (bool) wp_has_consent( (string) $category ) : true;
+			$has_consent = ( $api_active && function_exists( 'wp_has_consent' ) ) ? (bool) wp_has_consent( (string) $category ) : false;
 			$eval        = Policy::evaluate_consent(
 				GlobalSettings::consent_mode(),
 				$api_active,

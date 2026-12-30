@@ -69,7 +69,7 @@ final class PolicyTest extends TestCase {
 
 		$this->assertSame(
 			array(
-				'allowed'    => true,
+				'allowed'    => false,
 				'cookieless' => false,
 			),
 			Policy::evaluate_consent( Policy::CONSENT_REQUIRE, false, false )
@@ -77,7 +77,7 @@ final class PolicyTest extends TestCase {
 		$this->assertSame(
 			array(
 				'allowed'    => true,
-				'cookieless' => false,
+				'cookieless' => true,
 			),
 			Policy::evaluate_consent( Policy::CONSENT_COOKIELESS, false, false )
 		);

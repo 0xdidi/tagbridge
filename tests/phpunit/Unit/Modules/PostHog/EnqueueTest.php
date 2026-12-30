@@ -43,6 +43,7 @@ final class EnqueueTest extends TestCase {
 
 		$this->printed = array();
 
+		Functions\when( 'is_ssl' )->justReturn( false );
 		Functions\when( 'is_admin' )->justReturn( false );
 		Functions\when( 'is_feed' )->justReturn( false );
 		Functions\when( 'is_embed' )->justReturn( false );
@@ -254,7 +255,8 @@ final class EnqueueTest extends TestCase {
 		$this->assertCount( 1, $this->printed );
 		$this->assertSame( 'tagbridge-posthog-js', $this->printed[0]['attrs']['id'] );
 		$this->assertStringContainsString( '"persistence":"memory"', $this->printed[0]['js'] );
-		$this->assertStringContainsString( 'hasCookie()', $this->printed[0]['js'] );
+		$this->assertStringNotContainsString( 'hasCookie()', $this->printed[0]['js'] );
+		$this->assertStringContainsString( 'var on=hasConsent();', $this->printed[0]['js'] );
 	}
 
 	public function test_logout_cookie_triggers_posthog_reset_when_logged_out() {

@@ -1,6 +1,6 @@
 {
 	"name": "tagbridge",
-	"version": "0.1.0",
+	"version": "2.0.0",
 	"description": "Tagbridge: WordPress plugin development tooling (build + local WordPress env).",
 	"license": "GPL-2.0-or-later",
 	"private": true,
@@ -12,7 +12,11 @@
 		"env:stop": "wp-env stop",
 		"env:destroy": "wp-env destroy",
 		"lint:php": "wp-env run cli --env-cwd=wp-content/plugins/tagbridge composer lint",
-		"test:php": "wp-env run cli --env-cwd=wp-content/plugins/tagbridge composer test"
+		"test:php": "wp-env run cli --env-cwd=wp-content/plugins/tagbridge composer test",
+		"test:pixel": "node --test tests/js/meta-pixel.test.cjs",
+		"test:wordpress": "npm run env -- run tests-cli --env-cwd=wp-content/plugins/tagbridge wp eval-file tests/integration/wordpress-smoke.php && npm run env -- run tests-cli --env-cwd=wp-content/plugins/tagbridge wp eval-file tests/integration/meta-smoke.php && npm run env -- run tests-cli --env-cwd=wp-content/plugins/tagbridge wp eval-file tests/integration/destinations-smoke.php && npm run env -- run tests-cli --env-cwd=wp-content/plugins/tagbridge wp eval-file tests/integration/analytics-onboarding-smoke.php && npm run env -- run tests-cli --env-cwd=wp-content/plugins/tagbridge wp eval-file tests/integration/woocommerce-smoke.php",
+		"test:browser": "node --test tests/js/*.test.cjs",
+		"test:wordpress:isolated": "bash bin/test-wordpress.sh"
 	},
 	"devDependencies": {
 		"@wordpress/env": "^10.0.0",

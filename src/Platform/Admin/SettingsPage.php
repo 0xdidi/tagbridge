@@ -30,6 +30,20 @@ final class SettingsPage {
 	const SLUG = 'tagbridge';
 
 	/**
+	 * Prefix for enabled integration submenu page slugs.
+	 *
+	 * @var string
+	 */
+	const MODULE_PAGE_PREFIX = 'tagbridge-integration-';
+
+	/**
+	 * Hook suffixes registered for integration pages in this request.
+	 *
+	 * @var string[]
+	 */
+	private static $module_hooks = array();
+
+	/**
 	 * Admin-post action for toggling an integration module on/off.
 	 *
 	 * @var string
@@ -108,11 +122,28 @@ final class SettingsPage {
 	 */
 	public function register() {
 		add_action( 'admin_menu', array( $this, 'add_menu' ) );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress admin menu filter.
+		add_filter( 'submenu_file', array( $this, 'highlight_submenu' ), 10, 2 );
+		add_filter( 'plugin_action_links_' . plugin_basename( TAGBRIDGE_FILE ), array( $this, 'plugin_action_links' ) );
+		add_action( 'admin_post_' . Onboarding::ACTION, array( new Onboarding( $this->registry ), 'handle' ) );
 		add_action( 'admin_post_' . self::ACTION_TOGGLE_MODULE, array( $this, 'handle_toggle_module' ) );
 		add_action( 'admin_post_' . self::ACTION_SAVE_MODULE, array( $this, 'handle_save_module' ) );
 		add_action( 'admin_post_' . self::ACTION_SAVE_GLOBAL, array( $this, 'handle_save_global' ) );
 		add_action( 'admin_post_' . self::ACTION_TOGGLE_WATCHLIST, array( $this, 'handle_toggle_watchlist' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
+	}
+
+	/**
+	 * Link directly to onboarding or settings from the installed plugins list.
+	 *
+	 * @param array $links Existing action links.
+	 * @return array
+	 */
+	public function plugin_action_links( array $links ) {
+		if ( current_user_can( 'manage_options' ) ) {
+			$links = array( 'settings' => '<a href="' . esc_url( admin_url( 'admin.php?page=' . self::SLUG ) ) . '">' . esc_html__( 'Settings', 'tagbridge' ) . '</a>' ) + $links;
+		}
+		return $links;
 	}
 
 	/**
@@ -130,6 +161,67 @@ final class SettingsPage {
 			$this->menu_icon(),
 			58
 		);
+
+		// The parent page already has a render callback. Register its first
+		// submenu label without adding a second callback to the same hook.
+		add_submenu_page( self::SLUG, __( 'Tagbridge', 'tagbridge' ), __( 'Overview', 'tagbridge' ), 'manage_options', self::SLUG );
+		self::$module_hooks = array();
+		foreach ( $this->registry->ids() as $id ) {
+			if ( ! $this->registry->is_enabled( $id ) ) {
+				continue;
+			}
+
+			$meta = $this->registry->meta( $id );
+			if ( ! $meta ) {
+				continue;
+			}
+
+			$hook = add_submenu_page(
+				self::SLUG,
+				$meta['label'],
+				$meta['label'],
+				'manage_options',
+				self::MODULE_PAGE_PREFIX . $id,
+				function () use ( $id ) {
+					$this->render( $id );
+				}
+			);
+			if ( $hook ) {
+				self::$module_hooks[] = $hook;
+			}
+		}
+	}
+
+	/**
+	 * Highlight the matching native item when a legacy integration URL is used.
+	 * Those URLs remain valid for disabled integrations, bookmarks and forms.
+	 *
+	 * @param string|null $submenu_file Current submenu slug.
+	 * @param string      $parent_file  Current parent slug.
+	 * @return string|null
+	 */
+	public function highlight_submenu( $submenu_file, $parent_file ) {
+		if ( self::SLUG !== $parent_file ) {
+			return $submenu_file;
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only navigation.
+		$page = isset( $_GET['page'] ) && is_string( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+		if ( str_starts_with( $page, self::MODULE_PAGE_PREFIX ) ) {
+			$id = substr( $page, strlen( self::MODULE_PAGE_PREFIX ) );
+			return $this->registry->is_enabled( $id ) ? $page : self::SLUG;
+		}
+		if ( self::SLUG !== $page ) {
+			return $submenu_file;
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only navigation.
+		$id = isset( $_GET['module'] ) && is_string( $_GET['module'] ) ? sanitize_key( wp_unslash( $_GET['module'] ) ) : '';
+		if ( $this->registry->is_enabled( $id ) ) {
+			return self::MODULE_PAGE_PREFIX . $id;
+		}
+
+		return self::SLUG;
 	}
 
 	/**
@@ -158,13 +250,23 @@ final class SettingsPage {
 	}
 
 	/**
+	 * Whether a screen is the hub or one of the registered integration pages.
+	 *
+	 * @param string $hook Current admin screen ID/hook suffix.
+	 * @return bool
+	 */
+	public static function is_screen( $hook ) {
+		return self::hook_suffix() === $hook || in_array( $hook, self::$module_hooks, true );
+	}
+
+	/**
 	 * Enqueue page assets only on our settings screen.
 	 *
 	 * @param string $hook Current admin page hook suffix.
 	 * @return void
 	 */
 	public function enqueue_assets( $hook ) {
-		if ( self::hook_suffix() !== $hook ) {
+		if ( ! self::is_screen( $hook ) ) {
 			return;
 		}
 
@@ -384,7 +486,7 @@ final class SettingsPage {
 	 * @return string
 	 */
 	private function hub_url() {
-		return admin_url( 'admin.php?page=' . self::SLUG );
+		return admin_url( 'admin.php?page=' . self::SLUG . '&view=hub' );
 	}
 
 	/**
@@ -438,15 +540,16 @@ final class SettingsPage {
 	/**
 	 * Render the requested Tagbridge admin screen.
 	 *
+	 * @param string $module_id Explicit module ID for a native submenu callback.
 	 * @return void
 	 */
-	public function render() {
+	public function render( $module_id = '' ) {
 		if ( ! $this->can_manage() ) {
 			wp_die( esc_html__( 'You do not have permission to view this page.', 'tagbridge' ), 403 );
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$requested_module = isset( $_GET['module'] ) ? sanitize_key( wp_unslash( $_GET['module'] ) ) : '';
+		$requested_module = '' !== $module_id ? $module_id : ( isset( $_GET['module'] ) && is_string( $_GET['module'] ) ? sanitize_key( wp_unslash( $_GET['module'] ) ) : '' );
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$requested_view = isset( $_GET['view'] ) ? sanitize_key( wp_unslash( $_GET['view'] ) ) : '';
 
@@ -469,6 +572,8 @@ final class SettingsPage {
 			}
 		} elseif ( 'settings' === $requested_view ) {
 			$active_nav = 'settings';
+		} elseif ( 'setup' === $requested_view || ( '' === $requested_view && Onboarding::should_show() ) ) {
+			$active_nav = 'setup';
 		}
 		?>
 		<div class="wrap tagbridge-wrap">
@@ -484,6 +589,10 @@ final class SettingsPage {
 			<?php
 			if ( $detail_mod instanceof ConfigurableModule ) {
 				$this->render_module_detail( $detail_id, $detail_mod );
+			} elseif ( 'setup' === $active_nav ) {
+				// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				$tools = isset( $_GET['step'] ) && 'tools' === sanitize_key( wp_unslash( $_GET['step'] ) );
+				( new Onboarding( $this->registry ) )->render( $tools );
 			} elseif ( 'settings' === $active_nav ) {
 				$this->render_global_settings();
 			} else {
@@ -533,6 +642,11 @@ final class SettingsPage {
 			>
 				<?php esc_html_e( 'Privacy & Settings', 'tagbridge' ); ?>
 			</a>
+			<?php if ( Onboarding::should_show() || 'setup' === $active_nav ) : ?>
+				<a href="<?php echo esc_url( Onboarding::url() ); ?>" class="tagbridge-nav__link<?php echo 'setup' === $active_nav ? ' is-active' : ''; ?>" <?php echo 'setup' === $active_nav ? 'aria-current="page"' : ''; ?>>
+					<?php echo esc_html( Onboarding::is_active() ? __( 'Finish setup', 'tagbridge' ) : __( 'Setup guide', 'tagbridge' ) ); ?>
+				</a>
+			<?php endif; ?>
 		</nav>
 		<?php
 	}
@@ -802,14 +916,14 @@ final class SettingsPage {
 							</option>
 						</select>
 						<p class="tagbridge-help tagbridge-help--field">
-							<?php esc_html_e( 'Before consent is granted, "Require consent" blocks scripts and server events; "Cookieless until consent" runs in memory without cookies or person identification. When consent is withdrawn, browser tracking opts out immediately.', 'tagbridge' ); ?>
+							<?php esc_html_e( 'Server-side events require consent in both consent modes. Cookieless tracking applies to compatible browser integrations only. Install a WordPress Consent API compatible consent provider to grant consent. Orders without a saved consent snapshot cannot establish consent for delayed server events.', 'tagbridge' ); ?>
 						</p>
 					</div>
 
 					<label class="tagbridge-row">
 						<span class="tagbridge-row__text">
-							<span class="tagbridge-row__label"><?php esc_html_e( 'Respect Do Not Track (DNT)', 'tagbridge' ); ?></span>
-							<span class="tagbridge-help tagbridge-help--field"><?php esc_html_e( 'Skip browser and server-side tracking when a visitor sends a DNT: 1 header.', 'tagbridge' ); ?></span>
+							<span class="tagbridge-row__label"><?php esc_html_e( 'Respect Do Not Track (DNT) and Global Privacy Control (GPC)', 'tagbridge' ); ?></span>
+							<span class="tagbridge-help tagbridge-help--field"><?php esc_html_e( 'Skip tracking when a visitor signals DNT or Global Privacy Control.', 'tagbridge' ); ?></span>
 						</span>
 						<input
 							type="checkbox"
@@ -899,6 +1013,9 @@ final class SettingsPage {
 				</button>
 			</div>
 		</form>
+		<?php if ( ! Onboarding::should_show() ) : ?>
+			<p><a href="<?php echo esc_url( Onboarding::url( true ) ); ?>"><?php esc_html_e( 'Run setup again', 'tagbridge' ); ?></a></p>
+		<?php endif; ?>
 		<?php
 	}
 

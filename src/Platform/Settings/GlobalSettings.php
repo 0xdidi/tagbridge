@@ -53,7 +53,7 @@ final class GlobalSettings {
 		}
 
 		if ( ! Policy::is_valid_consent_mode( isset( $merged['consent_mode'] ) ? $merged['consent_mode'] : '' ) ) {
-			$merged['consent_mode'] = Policy::CONSENT_OFF;
+			$merged['consent_mode'] = Policy::CONSENT_REQUIRE;
 		}
 
 		$merged['respect_dnt'] = ! empty( $merged['respect_dnt'] );
@@ -140,8 +140,8 @@ final class GlobalSettings {
 		}
 
 		if ( isset( $input['consent_mode'] ) ) {
-			$mode                    = sanitize_text_field( wp_unslash( (string) $input['consent_mode'] ) );
-			$current['consent_mode'] = Policy::is_valid_consent_mode( $mode ) ? $mode : Policy::CONSENT_OFF;
+			$mode                    = is_string( $input['consent_mode'] ) ? sanitize_text_field( wp_unslash( $input['consent_mode'] ) ) : '';
+			$current['consent_mode'] = Policy::is_valid_consent_mode( $mode ) ? $mode : Policy::CONSENT_REQUIRE;
 		}
 
 		if ( isset( $input['present'] ) || array_key_exists( 'respect_dnt', $input ) ) {

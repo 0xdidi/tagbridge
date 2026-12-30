@@ -53,7 +53,7 @@ final class Policy {
 	 * @return bool
 	 */
 	public static function is_valid_consent_mode( $mode ) {
-		return in_array( (string) $mode, self::consent_modes(), true );
+		return is_string( $mode ) && in_array( $mode, self::consent_modes(), true );
 	}
 
 	/**
@@ -110,7 +110,7 @@ final class Policy {
 	 * @return array{allowed:bool,cookieless:bool}
 	 */
 	public static function evaluate_consent( $mode, $api_available, $has_consent ) {
-		if ( self::CONSENT_OFF === $mode || ! $api_available || $has_consent ) {
+		if ( self::CONSENT_OFF === $mode || ( $api_available && $has_consent ) ) {
 			return array(
 				'allowed'    => true,
 				'cookieless' => false,

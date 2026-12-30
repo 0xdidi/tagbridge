@@ -17,7 +17,9 @@ use Tagbridge\Modules\PostHog\Events\Dispatcher;
 use Tagbridge\Modules\PostHog\Flags\FeatureFlagBlock;
 use Tagbridge\Modules\PostHog\Frontend\Enqueue;
 use Tagbridge\Platform\Modules\ConfigurableModule;
+use Tagbridge\Platform\Delivery\Destination;
 use Tagbridge\Platform\Modules\EventSubscriberInterface;
+use Tagbridge\Platform\Privacy\PrivacyGate;
 
 /**
  * The PostHog integration module.
@@ -128,6 +130,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	public function boot() {
 		( new Enqueue() )->register();
 		( new FeatureFlagBlock() )->register();
+		self::destination()->register();
 
 		add_filter( 'tagbridge_order_checkout_meta', array( $this, 'capture_order_distinct_id' ), 10, 2 );
 		add_filter( 'tagbridge_module_save_copy', array( $this, 'filter_save_copy' ), 10, 2 );
@@ -218,6 +221,10 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 */
 	public function capture_order_distinct_id( array $meta, $order ) {
 		unset( $order );
+		$decision = PrivacyGate::decision( ConsentCategory::STATISTICS );
+		if ( empty( $decision['allowed'] ) || ! empty( $decision['cookieless'] ) ) {
+			return $meta;
+		}
 		$distinct_id = $this->visitor_distinct_id();
 		if ( '' !== $distinct_id ) {
 			$meta[ self::ORDER_DISTINCT_ID_META ] = $distinct_id;
@@ -232,9 +239,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * @return void
 	 */
 	public function handle_event( Event $event ) {
-		$properties               = $event->properties();
-		$properties['$insert_id'] = $event->id();
-		$cookieless               = (bool) $event->context( 'cookieless', false );
+		$cookieless = (bool) $event->context( 'cookieless', false );
 
 		switch ( $event->name() ) {
 			case Schema::USER_LOGGED_IN:
@@ -248,12 +253,15 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					return;
 				}
 
-				$distinct_id = Identity::stable_id_for_user( (int) $user->ID );
+				$distinct_id = ! empty( Settings::identity()['identify_logged_in'] ) ? Identity::stable_id_for_user( (int) $user->ID ) : $this->visitor_distinct_id();
+				if ( '' === $distinct_id ) {
+					return;
+				}
 				if ( ! $cookieless ) {
 					$this->sync_person( $user, $distinct_id );
 				}
 
-				$this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
+				$this->dispatcher()->enqueue( $event, $distinct_id );
 				break;
 
 			case Schema::FORM_SUBMITTED:
@@ -262,7 +270,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			case Schema::CART_VIEWED:
 				$distinct_id = $this->visitor_distinct_id();
 				if ( '' !== $distinct_id ) {
-					$this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
+					$this->dispatcher()->enqueue( $event, $distinct_id );
 				}
 				break;
 
@@ -276,7 +284,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$distinct_id = $this->visitor_distinct_id();
 				}
 				if ( '' !== $distinct_id ) {
-					$this->dispatcher()->capture( Schema::CHECKOUT_STARTED, $distinct_id, $properties );
+					$this->dispatcher()->enqueue( $event, $distinct_id );
 				}
 				break;
 
@@ -290,12 +298,36 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$distinct_id = $this->order_distinct_id( $order );
 				} else {
 					$user_id     = (int) $event->context( 'user_id', 0 );
-					$distinct_id = $user_id > 0 ? Identity::stable_id_for_user( $user_id ) : 'wc_order_' . (int) $event->context( 'order_id', 0 );
+					$distinct_id = $user_id > 0 && ! empty( Settings::identity()['identify_logged_in'] ) ? Identity::stable_id_for_user( $user_id ) : 'wc_order_' . (int) $event->context( 'order_id', 0 );
 				}
 
-				$this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
+				$this->dispatcher()->enqueue( $event, $distinct_id, false );
 				break;
 		}
+	}
+
+	/**
+	 * Shared PostHog server-event queue. The legacy enabled-by-default module
+	 * setting is preserved for existing stores.
+	 *
+	 * @return Destination
+	 */
+	public static function destination() {
+		return new Destination(
+			self::ID,
+			self::ID,
+			ConsentCategory::STATISTICS,
+			false,
+			static function () {
+				Settings::flush_cache();
+				return Settings::is_configured() && ! empty( Settings::server_events()['enabled'] );
+			},
+			array( Settings::class, 'is_server_event_enabled' ),
+			static function ( $row ) {
+				return Dispatcher::deliver( $row['payload'] );
+			},
+			true
+		);
 	}
 
 	/**
@@ -326,7 +358,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 		$this->dispatcher()->identify( $distinct_id, $identity['properties'] );
 
 		$anon = Identity::cookie_distinct_id();
-		if ( null !== $anon ) {
+		if ( null !== $anon && 0 !== strpos( $anon, 'wp_' ) && 0 !== strpos( $anon, 'wc_' ) ) {
 			$this->dispatcher()->alias( $distinct_id, $anon );
 		}
 	}
@@ -350,13 +382,13 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	private function order_distinct_id( $order ) {
 		if ( method_exists( $order, 'get_meta' ) ) {
 			$saved = (string) $order->get_meta( self::ORDER_DISTINCT_ID_META );
-			if ( '' !== $saved ) {
+			if ( '' !== $saved && ( ! empty( Settings::identity()['identify_logged_in'] ) || 0 !== strpos( $saved, 'wp_' ) ) ) {
 				return $saved;
 			}
 		}
 
 		$customer_id = method_exists( $order, 'get_customer_id' ) ? (int) $order->get_customer_id() : 0;
-		if ( $customer_id > 0 ) {
+		if ( $customer_id > 0 && ! empty( Settings::identity()['identify_logged_in'] ) ) {
 			return Identity::stable_id_for_user( $customer_id );
 		}
 

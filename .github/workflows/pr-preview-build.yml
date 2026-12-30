@@ -1,0 +1,18 @@
+name: PR Preview - Build
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: WordPress/action-wp-playground-pr-preview/.github/workflows/preview-build.yml@v4
+    with:
+      php-version: '8.3'
+      artifacts: tagbridge=dist/tagbridge.zip
+      build-command: |
+        bash bin/build-zip.sh
+        unzip -tq dist/tagbridge.zip

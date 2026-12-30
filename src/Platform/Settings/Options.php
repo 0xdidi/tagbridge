@@ -79,12 +79,13 @@ final class Options {
 	 * @return void
 	 */
 	public static function set_module_enabled( $id, $on ) {
+		self::flush_cache();
 		$all = self::all();
 		if ( ! isset( $all['modules'] ) || ! is_array( $all['modules'] ) ) {
 			$all['modules'] = array();
 		}
 		$all['modules'][ $id ] = (bool) $on;
-		update_option( self::OPTION_KEY, $all );
+		update_option( self::OPTION_KEY, $all, false );
 		self::$cache = null;
 	}
 
@@ -107,9 +108,10 @@ final class Options {
 	 * @return void
 	 */
 	public static function save_module_data( $id, array $data ) {
+		self::flush_cache();
 		$all        = self::all();
 		$all[ $id ] = $data;
-		update_option( self::OPTION_KEY, $all );
+		update_option( self::OPTION_KEY, $all, false );
 		self::$cache = null;
 	}
 
@@ -130,9 +132,10 @@ final class Options {
 	 * @return void
 	 */
 	public static function save_global_data( array $data ) {
+		self::flush_cache();
 		$all           = self::all();
 		$all['global'] = $data;
-		update_option( self::OPTION_KEY, $all );
+		update_option( self::OPTION_KEY, $all, false );
 		self::$cache = null;
 	}
 
@@ -171,6 +174,7 @@ final class Options {
 			return;
 		}
 
+		self::flush_cache();
 		$all  = self::all();
 		$list = self::watchlist();
 
@@ -182,7 +186,7 @@ final class Options {
 		}
 
 		$all['watchlist'] = $list;
-		update_option( self::OPTION_KEY, $all );
+		update_option( self::OPTION_KEY, $all, false );
 		self::$cache = null;
 	}
 }

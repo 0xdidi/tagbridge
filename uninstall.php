@@ -16,12 +16,23 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
  */
 function tagbridge_uninstall_cleanup_site() {
 	delete_option( 'tagbridge' );
+	delete_option( 'tagbridge_outbox_schema' );
+	delete_option( 'tagbridge_webhook_queue_epoch' );
+	wp_clear_scheduled_hook( 'tagbridge_webhook_delivery' );
+	delete_option( 'tagbridge_meta_queue_epoch' );
+	wp_clear_scheduled_hook( 'tagbridge_meta_delivery' );
+	foreach ( array( 'slack_alerts', 'discord_alerts', 'klaviyo', 'ga4', 'posthog' ) as $destination ) {
+		delete_option( 'tagbridge_delivery_' . $destination . '_epoch' );
+		wp_clear_scheduled_hook( 'tagbridge_delivery_' . $destination );
+	}
 
 	delete_metadata( 'user', 0, 'tagbridge_setup_notice_dismissed', '', true );
 
 	global $wpdb;
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.DirectDatabaseQuery.SchemaChange,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}tagbridge_outbox" );
 	$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		"DELETE FROM {$wpdb->options} WHERE option_name LIKE '\_transient\_tagbridge\_%' OR option_name LIKE '\_transient\_timeout\_tagbridge\_%'"
+		"DELETE FROM {$wpdb->options} WHERE option_name LIKE '\_transient\_tagbridge\_%' OR option_name LIKE '\_transient\_timeout\_tagbridge\_%' OR option_name LIKE 'tagbridge\_plausible\_purchase\_lock\_%'"
 	);
 }
 

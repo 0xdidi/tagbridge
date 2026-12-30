@@ -161,16 +161,14 @@ final class Enqueue {
 	 * @return string
 	 */
 	private function consent_wait_stub( $init_js, $respect_dnt ) {
-		$dnt_guard   = $respect_dnt
-			? 'if(navigator.doNotTrack==="1"||window.doNotTrack==="1"){return;}'
+		$dnt_guard = $respect_dnt
+			? 'if(navigator.doNotTrack==="1"||window.doNotTrack==="1"||navigator.globalPrivacyControl===true){return;}'
 			: '';
-		$cookie_name = wp_json_encode( $this->consent_cookie_name() );
-		$category    = wp_json_encode( ConsentCategory::STATISTICS );
+		$category  = wp_json_encode( ConsentCategory::STATISTICS );
 
 		return '(function(){'
-			. 'var ck=' . $cookie_name . ',cat=' . $category . ';'
-			. 'function hasCookie(){var m=document.cookie.match(new RegExp("(?:^|; )"+ck+"=([^;]*)"));return !!m&&decodeURIComponent(m[1])==="allow";}'
-			. 'function hasConsent(){return typeof window.wp_has_consent==="function"?!!window.wp_has_consent(cat):hasCookie();}'
+			. 'var cat=' . $category . ';'
+			. 'function hasConsent(){return typeof window.wp_has_consent==="function"&&window.wp_has_consent(cat)===true;}'
 			. 'function boot(){if(window.__tagbridgePostHogLoaded){return;}' . $dnt_guard . 'window.__tagbridgePostHogLoaded=true;' . $init_js . '}'
 			. 'if(hasConsent()){boot();}'
 			. 'document.addEventListener("DOMContentLoaded",function(){if(hasConsent()){boot();}});'
@@ -202,7 +200,6 @@ final class Enqueue {
 
 		$options = array(
 			'category'    => ConsentCategory::STATISTICS,
-			'cookie'      => $this->consent_cookie_name(),
 			'persistence' => $user_cookieless ? 'memory' : 'localStorage+cookie',
 			'replay'      => $replay_enabled,
 		);
@@ -211,9 +208,8 @@ final class Enqueue {
 
 		$js = <<<'JS'
 (function(k,c,o){
-function hasCookie(){var m=document.cookie.match(new RegExp('(?:^|; )'+o.cookie+'=([^;]*)'));return !!m&&decodeURIComponent(m[1])==='allow';}
-function hasConsent(){return typeof window.wp_has_consent==='function'?!!window.wp_has_consent(o.category):hasCookie();}
-var on=hasCookie();
+function hasConsent(){return typeof window.wp_has_consent==='function'&&window.wp_has_consent(o.category)===true;}
+var on=hasConsent();
 if(on){c.persistence=o.persistence;if(o.replay){c.disable_session_recording=false;}}
 posthog.init(k,c);%s
 function apply(v){if(v===on){return;}on=v;
@@ -229,28 +225,13 @@ JS;
 	}
 
 	/**
-	 * WP Consent API cookie name for statistics.
-	 *
-	 * @return string
-	 */
-	private function consent_cookie_name() {
-		$prefix = 'wp_consent';
-		if ( function_exists( 'apply_filters' ) ) {
-			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-			$prefix = (string) apply_filters( 'wp_consent_cookie_prefix', $prefix );
-		}
-
-		return $prefix . '_' . ConsentCategory::STATISTICS;
-	}
-
-	/**
 	 * Wrap inline script in a client-side Do Not Track check (for cached pages).
 	 *
 	 * @param string $js Inline JavaScript.
 	 * @return string
 	 */
 	private function wrap_dnt_guard( $js ) {
-		return "(function(){\nif(navigator.doNotTrack===\"1\"||window.doNotTrack===\"1\"){return;}\n" . $js . "\n})();";
+		return "(function(){\nif(navigator.doNotTrack===\"1\"||window.doNotTrack===\"1\"||navigator.globalPrivacyControl===true){return;}\n" . $js . "\n})();";
 	}
 
 	/**
@@ -259,14 +240,14 @@ JS;
 	 * @return string
 	 */
 	private function reset_call() {
-		if ( empty( $_COOKIE[ self::RESET_COOKIE ] ) || is_user_logged_in() ) {
-			return '';
+		$path   = defined( 'COOKIEPATH' ) && COOKIEPATH ? COOKIEPATH : '/';
+		$domain = defined( 'COOKIE_DOMAIN' ) && COOKIE_DOMAIN ? COOKIE_DOMAIN : '';
+		$clear  = self::RESET_COOKIE . '=; path=' . $path . '; max-age=0; SameSite=Lax' . ( is_ssl() ? '; Secure' : '' );
+		$js     = 'if(document.cookie.split(";").some(function(c){return c.trim()==="' . self::RESET_COOKIE . '=1";})){posthog.reset();document.cookie=' . wp_json_encode( $clear ) . ';';
+		if ( '' !== $domain ) {
+			$js .= 'document.cookie=' . wp_json_encode( $clear . '; domain=' . $domain ) . ';';
 		}
-
-		$path  = defined( 'COOKIEPATH' ) && COOKIEPATH ? COOKIEPATH : '/';
-		$clear = self::RESET_COOKIE . '=; path=' . $path . '; max-age=0';
-
-		return 'posthog.reset();document.cookie=' . wp_json_encode( $clear ) . ';';
+		return $js . '}';
 	}
 
 	/**

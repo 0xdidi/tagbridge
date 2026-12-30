@@ -61,6 +61,75 @@ final class Dispatcher {
 	}
 
 	/**
+	 * Prepare a measurement payload, retaining the occurrence time on retries.
+	 * No integration credential is included.
+	 *
+	 * @param Event       $event Normalized event.
+	 * @param string      $client_id GA client ID.
+	 * @param string|null $user_id Optional hashed user ID.
+	 * @return array|null
+	 */
+	public static function payload( Event $event, $client_id, $user_id = null ) {
+		$mapped = Mapper::map_event( $event );
+		if ( null === $mapped || ! is_string( $client_id ) || ! preg_match( '/^[0-9]+\.[0-9]+$/D', $client_id ) ) {
+			return null;
+		}
+		$mapped['params']['engagement_time_msec'] = $mapped['params']['engagement_time_msec'] ?? 1;
+		$payload                                  = array(
+			'client_id'        => $client_id,
+			'timestamp_micros' => $event->timestamp() * 1000000,
+			'events'           => array( $mapped ),
+		);
+		if ( is_string( $user_id ) && '' !== $user_id ) {
+			$payload['user_id'] = $user_id;
+		}
+		return $payload;
+	}
+
+	/**
+	 * Deliver a queued payload. A 2xx means HTTP receipt, not validation.
+	 * GA4 does not provide general event idempotency. Do not resend after
+	 * ambiguous transport failures; only an explicit rate limit is retried.
+	 *
+	 * @param string $body Serialized event.
+	 * @return array
+	 */
+	public static function deliver( $body ) {
+		$url      = add_query_arg(
+			array(
+				'measurement_id' => Settings::measurement_id(),
+				'api_secret'     => Settings::api_secret(),
+			),
+			self::ENDPOINT
+		);
+		$response = wp_safe_remote_post(
+			$url,
+			array(
+				'timeout'             => 10,
+				'blocking'            => true,
+				'redirection'         => 0,
+				'limit_response_size' => 4096,
+				'headers'             => array( 'Content-Type' => 'application/json' ),
+				'body'                => $body,
+			)
+		);
+		if ( is_wp_error( $response ) ) {
+			return array(
+				'code'        => 0,
+				'retry_after' => '',
+				'retryable'   => false,
+			);
+		}
+		$code  = (int) wp_remote_retrieve_response_code( $response );
+		$retry = wp_remote_retrieve_header( $response, 'retry-after' );
+		return array(
+			'code'        => $code,
+			'retry_after' => is_string( $retry ) ? $retry : '',
+			'retryable'   => 429 === $code,
+		);
+	}
+
+	/**
 	 * Deliver an Event via GA4 Measurement Protocol.
 	 *
 	 * @param Event       $event     Normalized event.
@@ -155,10 +224,10 @@ final class Dispatcher {
 			? $body['validationMessages']
 			: array();
 
-		if ( $code >= 200 && $code < 300 && empty( $messages ) ) {
+		if ( $code >= 200 && $code < 300 && is_array( $body ) && isset( $body['validationMessages'] ) && is_array( $body['validationMessages'] ) && empty( $messages ) ) {
 			$result = array(
 				'ok'      => true,
-				'message' => __( 'Measurement Protocol validated cleanly (HTTP 200).', 'tagbridge' ),
+				'message' => __( 'Event structure passed validation. This does not verify your API secret or confirm delivery.', 'tagbridge' ),
 			);
 		} else {
 			$desc   = ! empty( $messages[0]['description'] ) ? (string) $messages[0]['description'] : 'HTTP ' . $code;

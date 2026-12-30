@@ -34,9 +34,10 @@ final class Settings {
 		}
 
 		return array(
-			'endpoint_url' => '',
-			'secret'       => '',
-			'events'       => $events,
+			'endpoint_url'           => '',
+			'secret'                 => '',
+			'allow_private_endpoint' => false,
+			'events'                 => $events,
 		);
 	}
 
@@ -79,6 +80,15 @@ final class Settings {
 	 */
 	public static function endpoint_url() {
 		return (string) self::all()['endpoint_url'];
+	}
+
+	/**
+	 * Whether a site administrator explicitly allows private-network endpoints.
+	 *
+	 * @return bool
+	 */
+	public static function allow_private_endpoint() {
+		return ! empty( self::all()['allow_private_endpoint'] );
 	}
 
 	/**
@@ -140,6 +150,10 @@ final class Settings {
 
 		if ( isset( $input['secret'] ) ) {
 			$current['secret'] = trim( sanitize_text_field( wp_unslash( $input['secret'] ) ) );
+		}
+
+		if ( isset( $input['endpoint_url'] ) || array_key_exists( 'allow_private_endpoint', $input ) ) {
+			$current['allow_private_endpoint'] = ! empty( $input['allow_private_endpoint'] );
 		}
 
 		if ( isset( $input['events'] ) && is_array( $input['events'] ) ) {

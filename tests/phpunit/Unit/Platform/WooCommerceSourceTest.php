@@ -30,6 +30,8 @@ final class WooCommerceSourceTest extends TestCase {
 		Monkey\setUp();
 		Options::flush_cache();
 		GlobalSettings::flush_cache();
+		Functions\when( 'wp_salt' )->justReturn( 'test-site-secret' );
+		Functions\when( 'get_current_blog_id' )->justReturn( 1 );
 	}
 
 	protected function tearDown(): void {
@@ -232,9 +234,7 @@ final class WooCommerceSourceTest extends TestCase {
 			}
 		);
 
-		Filters\expectApplied( 'tagbridge_order_checkout_meta' )
-			->once()
-			->andReturn( array( '_tagbridge_distinct_id' => 'anon-ph-id' ) );
+		Filters\expectApplied( 'tagbridge_order_checkout_meta' )->never();
 
 		$order = $this->make_order( 201, 12, 75.00 );
 
@@ -248,7 +248,7 @@ final class WooCommerceSourceTest extends TestCase {
 		$this->assertCount( 0, $events );
 		$this->assertSame( '1', $order->get_meta( WooCommerceSource::ORDER_EXCLUDED_META ) );
 		$this->assertSame( array( ConsentCategory::MARKETING ), $order->get_meta( WooCommerceSource::ORDER_DENIED_CONSENT_META ) );
-		$this->assertSame( 'anon-ph-id', $order->get_meta( '_tagbridge_distinct_id' ) );
+		$this->assertSame( '', $order->get_meta( '_tagbridge_distinct_id' ) );
 		$this->assertNotSame( '', $order->get_meta( WooCommerceSource::ORDER_CHECKOUT_TRACKED_META ) );
 	}
 
@@ -451,5 +451,60 @@ final class WooCommerceSourceTest extends TestCase {
 		$this->assertSame( 25.0, $events[0]->properties()['refund_amount'] );
 		$this->assertSame( Schema::ORDER_CANCELLED, $events[1]->name() );
 		$this->assertSame( Schema::PAYMENT_FAILED, $events[2]->name() );
+	}
+
+	public function test_checkout_records_empty_consent_snapshot_and_delayed_event_uses_it() {
+		Functions\when( 'get_option' )->justReturn(
+			array( 'global' => array( 'consent_mode' => Policy::CONSENT_REQUIRE ) )
+		);
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_has_consent' )->justReturn( true );
+
+		$order  = $this->make_order( 601 );
+		$legacy = $this->make_order( 602 );
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$source = new WooCommerceSource( $bus );
+
+		$source->on_store_api_checkout( $order );
+		$this->assertSame( array(), $order->get_meta( WooCommerceSource::ORDER_DENIED_CONSENT_META ) );
+
+		Functions\when( 'wp_has_consent' )->justReturn( false );
+		$source->on_order_completed( 601, $order );
+		$source->on_order_completed( 602, $legacy );
+
+		$this->assertCount( 2, $events );
+		$this->assertSame( Schema::CHECKOUT_STARTED, $events[0]->name() );
+		$this->assertSame( Schema::ORDER_COMPLETED, $events[1]->name() );
+		$this->assertSame( 601, $events[1]->context( 'order_id' ) );
+	}
+
+	public function test_duplicate_order_callbacks_share_an_id_but_distinct_orders_and_event_types_do_not() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+
+		$order_a = $this->make_order( 701 );
+		$order_b = $this->make_order( 701 );
+		$order_c = $this->make_order( 702 );
+		$events  = array();
+		$bus     = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$source = new WooCommerceSource( $bus );
+
+		// Independent copies simulate two requests reading before either saves.
+		$source->on_order_completed( 701, $order_a );
+		$source->on_order_completed( 701, $order_b );
+		$source->on_order_completed( 702, $order_c );
+		$source->on_order_cancelled( 701, $order_a );
+
+		$this->assertCount( 4, $events );
+		$this->assertSame( $events[0]->id(), $events[1]->id() );
+		$this->assertNotSame( $events[0]->id(), $events[2]->id() );
+		$this->assertNotSame( $events[0]->id(), $events[3]->id() );
+
+		Functions\when( 'get_current_blog_id' )->justReturn( 2 );
+		$source->on_order_completed( 701, $this->make_order( 701 ) );
+		$this->assertNotSame( $events[0]->id(), $events[4]->id() );
 	}
 }

@@ -9,8 +9,10 @@ namespace Tagbridge\Platform\Events\Sources;
 
 use Tagbridge\Core\Events\Event;
 use Tagbridge\Core\Events\Schema;
+use Tagbridge\Core\Privacy\Policy;
 use Tagbridge\Platform\Events\EventBus;
 use Tagbridge\Platform\Privacy\PrivacyGate;
+use Tagbridge\Platform\Settings\GlobalSettings;
 
 /**
  * Emits normalized WooCommerce events onto the shared EventBus.
@@ -289,9 +291,10 @@ final class WooCommerceSource {
 			$order->update_meta_data( self::ORDER_EXCLUDED_META, '1' );
 		}
 
-		$denied_consent = PrivacyGate::denied_consent_categories();
-		if ( ! empty( $denied_consent ) ) {
-			$order->update_meta_data( self::ORDER_DENIED_CONSENT_META, $denied_consent );
+		if ( Policy::CONSENT_OFF !== GlobalSettings::consent_mode() ) {
+			// An empty array means consent was checked and no category was denied.
+			// Missing metadata, including legacy orders, is not proof of consent.
+			$order->update_meta_data( self::ORDER_DENIED_CONSENT_META, PrivacyGate::denied_consent_categories() );
 		}
 
 		/**
@@ -300,7 +303,7 @@ final class WooCommerceSource {
 		 * @param array<string,mixed> $meta  Key-value pairs saved via $order->update_meta_data().
 		 * @param object              $order The WooCommerce order object.
 		 */
-		$module_meta = (array) apply_filters( 'tagbridge_order_checkout_meta', array(), $order );
+		$module_meta = $excluded ? array() : (array) apply_filters( 'tagbridge_order_checkout_meta', array(), $order );
 		foreach ( $module_meta as $meta_key => $meta_value ) {
 			if ( is_string( $meta_key ) && '' !== $meta_key ) {
 				$order->update_meta_data( $meta_key, $meta_value );
@@ -308,6 +311,9 @@ final class WooCommerceSource {
 		}
 
 		$order->save();
+		if ( $excluded ) {
+			return;
+		}
 
 		$this->bus->dispatch(
 			new Event(
@@ -318,7 +324,8 @@ final class WooCommerceSource {
 					'order_id' => (int) $order->get_id(),
 					'order'    => $order,
 					'user_id'  => $customer_id,
-				)
+				),
+				self::order_event_id( $order, Schema::CHECKOUT_STARTED )
 			)
 		);
 	}
@@ -470,10 +477,29 @@ final class WooCommerceSource {
 					'order'                     => $order,
 					'user_id'                   => $customer_id,
 					'skip_session_consent'      => true,
-					'denied_consent_categories' => is_array( $denied_consent ) ? $denied_consent : array(),
+					'denied_consent_categories' => is_array( $denied_consent ) ? $denied_consent : null,
 					'excluded'                  => false,
-				)
+				),
+				'' !== $idempotency_meta ? self::order_event_id( $order, $event_name, (int) ( $extra_properties['refund_id'] ?? 0 ) ) : ''
 			)
+		);
+	}
+
+	/**
+	 * Stable ID for a unique WooCommerce lifecycle occurrence.
+	 *
+	 * Duplicate callbacks may race before a tracking marker is saved. The same
+	 * ID lets supported destinations deduplicate that occurrence independently.
+	 *
+	 * @param object $order      WooCommerce order.
+	 * @param string $event_name Canonical event name.
+	 * @param int    $refund_id  Refund id, when applicable.
+	 * @return string
+	 */
+	private static function order_event_id( $order, $event_name, $refund_id = 0 ) {
+		return Event::stable_id(
+			wp_salt( 'auth' ) . '|site:' . get_current_blog_id(),
+			'woocommerce:' . (int) $order->get_id() . ':' . $event_name . ':' . (int) $refund_id
 		);
 	}
 
@@ -530,6 +556,10 @@ final class WooCommerceSource {
 					'quantity'   => $qty,
 					'price'      => round( $line_tot / $qty, 2 ),
 				);
+
+				if ( method_exists( $item, 'get_variation_id' ) && (int) $item->get_variation_id() > 0 ) {
+					$entry['variation_id'] = (int) $item->get_variation_id();
+				}
 
 				if ( $product && method_exists( $product, 'get_sku' ) ) {
 					$sku = (string) $product->get_sku();

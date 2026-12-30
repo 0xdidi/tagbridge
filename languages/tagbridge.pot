@@ -2,7 +2,7 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Tagbridge – Analytics, Tracking & Webhooks 0.5.0\n"
+"Project-Id-Version: Tagbridge – Analytics, Tracking & Webhooks 2.0.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/tagbridge\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -26,7 +26,7 @@ msgstr ""
 
 #. Description of the plugin
 #: tagbridge.php
-msgid "Modular analytics, tracking, and webhooks for WordPress. Connect PostHog, Google Analytics 4, Microsoft Clarity, and Webhooks with one privacy layer."
+msgid "WordPress & WooCommerce analytics, conversion tracking, session replay and webhooks. PostHog, GA4, Meta Pixel, Clarity, Klaviyo and more."
 msgstr ""
 
 #. Author of the plugin
@@ -140,7 +140,7 @@ msgid "Event could not be mapped or client_id is missing."
 msgstr ""
 
 #: src/Modules/GA4/Events/Dispatcher.php:161
-msgid "Measurement Protocol validated cleanly (HTTP 200)."
+msgid "Event structure passed validation. This does not verify your API secret or confirm delivery."
 msgstr ""
 
 #. translators: %s: validation error description or HTTP status.
@@ -238,7 +238,7 @@ msgid "Measurement Protocol check"
 msgstr ""
 
 #: src/Modules/GA4/SettingsPanel.php:143
-msgid "Validate your Measurement ID and API secret against GA4 /debug/mp/collect without recording a real event."
+msgid "Check the event structure using the Google validation endpoint. It records no real event and does not verify your API secret."
 msgstr ""
 
 #: src/Modules/GA4/SettingsPanel.php:152
@@ -1078,11 +1078,11 @@ msgid "Before consent is granted, \"Require consent\" blocks scripts and server 
 msgstr ""
 
 #: src/Platform/Admin/SettingsPage.php:811
-msgid "Respect Do Not Track (DNT)"
+msgid "Respect Do Not Track (DNT) and Global Privacy Control (GPC)"
 msgstr ""
 
 #: src/Platform/Admin/SettingsPage.php:812
-msgid "Skip browser and server-side tracking when a visitor sends a DNT: 1 header."
+msgid "Skip tracking when a visitor signals DNT or Global Privacy Control."
 msgstr ""
 
 #: src/Platform/Admin/SettingsPage.php:828
@@ -1225,4 +1225,592 @@ msgstr ""
 
 #: assets/js/block-feature-flag.js:85
 msgid "PostHog Feature Flag (set Flag key in sidebar)"
+msgstr ""
+
+#: src/Modules/Webhooks/Dispatcher.php:82
+msgid "Queued for background delivery."
+msgstr ""
+
+#: src/Modules/Webhooks/Dispatcher.php:82
+msgid "Could not queue the webhook."
+msgstr ""
+
+#: src/Modules/Webhooks/Dispatcher.php:138
+msgid "Webhook connection failed. Check the endpoint and server network access."
+msgstr ""
+
+#: src/Modules/Webhooks/Dispatcher.php:147
+msgid "Accepted (HTTP %d)."
+msgstr ""
+
+#: src/Modules/Webhooks/Queue.php:55
+msgid "Tagbridge delivery (every minute)"
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:44
+msgid "Activity"
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:107
+msgid "Enter an HTTPS endpoint that accepts POST JSON. Redirects are not followed."
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:131
+msgid "Allow trusted private endpoints"
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:132
+msgid "Enable only for a trusted endpoint on your internal network. This bypasses WordPress public URL safety checks."
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:216
+msgid "Recent deliveries"
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:219
+msgid "Webhooks are sent in the background by WP-Cron. Failed requests are retried when appropriate. Accepted means the endpoint returned HTTP 2xx."
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:221
+msgid "A recent event could not be queued. Check database permissions, queue capacity, and event size."
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:225
+msgid "No delivery history yet."
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:230
+msgid "Event"
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:231
+msgid "Status"
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:232
+msgid "Attempts"
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:233
+msgid "HTTP"
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:234
+msgid "Updated"
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:239
+msgid "Queued"
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:240
+msgid "Sending"
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:241
+msgid "Accepted"
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:242
+msgid "Failed"
+msgstr ""
+
+#: src/Modules/Webhooks/SettingsPanel.php:243
+msgid "Skipped"
+msgstr ""
+
+#: src/Modules/Meta/Queue.php:48
+msgid "Tagbridge Meta delivery (every minute)"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:25
+msgid "Meta connection"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:29
+msgid "Tracking is blocked. Connect a WordPress Consent API provider and select a consent-enabled mode in Privacy & Settings. Meta always requires marketing consent."
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:31
+msgid "Copy the dataset or Pixel ID and Conversions API access token from Meta Events Manager. The token stays on your server."
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:33
+msgid "Pixel / dataset ID"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:37
+msgid "Conversions API access token"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:39
+msgid "No token stored."
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:39
+msgid "Token stored. Leave blank to keep it."
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:40
+msgid "Remove saved token"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:43
+msgid "Test Events code (optional)"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:45
+msgid "Use on an isolated test site. Server events include this code until removed; browser pageviews are disabled while it is set."
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:54
+msgid "Browser pageviews"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:54
+msgid "Load Pixel on public guest pages after marketing consent. Checkout, account, and cart pages are excluded."
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:55
+msgid "Hashed email matching"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:55
+msgid "Optionally include a SHA-256 hash of the customer email in consented server events. No raw email is sent."
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:57
+msgid "Conversions below use the server only; Pixel sends pageviews only. Avoid enabling overlapping events in another Meta plugin."
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:64
+msgid "Delivery activity"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:66
+msgid "Accepted means Meta acknowledged the event, not that it attributed an ad conversion. Delivery uses WP-Cron."
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:68
+msgid "Recent delivery scheduling or queue storage failed. Check WP-Cron and database permissions."
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:72
+msgid "No recent server deliveries."
+msgstr ""
+
+#: src/Modules/Meta/Module.php:44
+msgid "Meta Pixel pageviews and queued server-side WooCommerce conversions with marketing consent."
+msgstr ""
+
+#: src/Modules/Meta/Module.php:96
+msgid "90 days"
+msgstr ""
+
+#: src/Modules/Meta/Module.php:96
+msgid "Meta advertising attribution identifier."
+msgstr ""
+
+#: src/Modules/Meta/Module.php:96
+msgid "Browser identifier"
+msgstr ""
+
+#: src/Modules/Meta/Module.php:157
+msgid "Enter a valid Meta dataset ID, access token, and optional Test Events code."
+msgstr ""
+
+#: src/Modules/Meta/Module.php:162
+msgid "Meta settings saved. Verify delivery in Meta Events Manager."
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:42
+msgid "Lightweight browser analytics with consent-aware public pageviews, product goals and an optional same-origin proxy."
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:110
+msgid "Enter your personalized Plausible script URL, or a same-origin JavaScript path with a same-origin event endpoint."
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:115
+msgid "Plausible settings saved. Verify pageviews and goals in your dashboard."
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:137
+msgid "Plausible connection"
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:139
+msgid "Copy the personalized JavaScript URL from Plausible Site Installation. For a self-managed first-party proxy, use relative paths. Tagbridge does not create a proxy server."
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:141
+msgid "Personalized script URL"
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:145
+msgid "Optional proxy event path"
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:150
+msgid "Pageviews"
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:150
+msgid "One manual pageview on an eligible public guest page. Query strings and referrer URLs are stripped."
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:155
+msgid "Product Viewed goal"
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:155
+msgid "Create a custom event goal named Product Viewed in Plausible. No product IDs or customer details are sent."
+msgstr ""
+
+#: src/Modules/Klaviyo/SettingsPanel.php:25
+msgid "Klaviyo connection"
+msgstr ""
+
+#: src/Modules/Klaviyo/SettingsPanel.php:28
+msgid "Delivery is blocked until a consent-enabled mode and WordPress Consent API provider are configured. Klaviyo always requires marketing consent."
+msgstr ""
+
+#: src/Modules/Klaviyo/SettingsPanel.php:30
+msgid "Create a private API key with events:write scope. Events create or associate a Klaviyo profile by email. This integration does not subscribe anyone to email or SMS marketing lists. Avoid overlapping event tracking with another Klaviyo integration."
+msgstr ""
+
+#: src/Modules/Klaviyo/SettingsPanel.php:32
+msgid "Private API key"
+msgstr ""
+
+#: src/Modules/Klaviyo/SettingsPanel.php:34
+msgid "No key stored."
+msgstr ""
+
+#: src/Modules/Klaviyo/SettingsPanel.php:34
+msgid "Key stored. Leave blank to keep it."
+msgstr ""
+
+#: src/Modules/Klaviyo/SettingsPanel.php:35
+msgid "Remove saved key"
+msgstr ""
+
+#: src/Modules/Klaviyo/SettingsPanel.php:46
+msgid "Ordered Product events"
+msgstr ""
+
+#: src/Modules/Klaviyo/SettingsPanel.php:46
+msgid "Send one additional event for each line of a paid order when order completion is enabled."
+msgstr ""
+
+#: src/Modules/Klaviyo/SettingsPanel.php:55
+msgid "Accepted means Klaviyo accepted the event for processing. Verify the event on the customer profile; processing may be delayed."
+msgstr ""
+
+#: src/Modules/Klaviyo/SettingsPanel.php:59
+msgid "Recent scheduling or queue storage failed."
+msgstr ""
+
+#: src/Modules/Klaviyo/SettingsPanel.php:62
+msgid "No recent deliveries."
+msgstr ""
+
+#: src/Modules/Klaviyo/Module.php:49
+msgid "Sync consented WooCommerce checkout, paid order and product events to Klaviyo profiles."
+msgstr ""
+
+#: src/Modules/Klaviyo/Module.php:184
+msgid "Enter a Klaviyo private API key with events:write scope."
+msgstr ""
+
+#: src/Modules/Klaviyo/Module.php:189
+msgid "Klaviyo settings saved. Verify accepted events in your test profile."
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:42
+msgid "Support Messenger with consent-aware guest sessions and signed logged-in identity."
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:113
+msgid "Enter a valid Intercom workspace ID and a Messenger security secret when identified sessions are enabled."
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:118
+msgid "Intercom settings saved. Verify Messenger and JWTs in your test workspace."
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:140
+msgid "Intercom connection"
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:142
+msgid "Enter the workspace ID and data region. Identified sessions require a Messenger security secret, not an API access token. Test JWTs before enforcing Messenger Security in Intercom."
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:144
+msgid "Workspace ID"
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:148
+msgid "Data region"
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:150
+msgid "United States"
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:151
+msgid "Europe"
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:152
+msgid "Australia"
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:156
+msgid "Messenger security secret"
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:158
+msgid "No secret stored."
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:158
+msgid "Secret stored. Leave blank to keep it."
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:159
+msgid "Remove saved secret"
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:164
+msgid "Guest Messenger"
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:165
+msgid "Signed logged-in Messenger"
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:166
+msgid "Show on WooCommerce account pages"
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:176
+msgid "Checkout and cart pages are always excluded. Identified mode uses a site-scoped pseudonymous WordPress ID. It does not embed identity or credentials in cached pages, or automatically send email, order details or names."
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:54
+msgid "Catalog content ID"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:56
+msgid "Variation ID (product ID fallback)"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:57
+msgid "Parent product ID"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:58
+msgid "SKU"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:60
+msgid "Choose the identifiers used in your Meta catalog. Missing SKUs are omitted rather than replaced with a different ID."
+msgstr ""
+
+#: src/Modules/Alerts/SettingsPanel.php:31
+msgid "Create an incoming webhook in the destination channel. Messages contain the event type and, for order events, the order ID and amount. No customer names, email addresses or form answers are sent."
+msgstr ""
+
+#: src/Modules/Alerts/SettingsPanel.php:34
+msgid "Webhook URL"
+msgstr ""
+
+#: src/Modules/Alerts/SettingsPanel.php:36
+msgid "No URL stored."
+msgstr ""
+
+#: src/Modules/Alerts/SettingsPanel.php:36
+msgid "URL stored. Leave blank to keep it."
+msgstr ""
+
+#: src/Modules/Alerts/SettingsPanel.php:37
+msgid "Remove saved URL"
+msgstr ""
+
+#: src/Modules/Alerts/Module.php:45
+msgid "Send privacy-minimized order, payment and registration alerts to Slack and Discord."
+msgstr ""
+
+#: src/Modules/Alerts/Module.php:156
+msgid "Use the HTTPS incoming webhook URL from Slack or Discord. Other hosts, redirects, custom paths and query parameters are not supported."
+msgstr ""
+
+#: src/Modules/Alerts/Module.php:162
+msgid "Alert settings saved."
+msgstr ""
+
+#: src/Modules/Alerts/Message.php:24
+msgid "Paid order"
+msgstr ""
+
+#: src/Modules/Alerts/Message.php:28
+msgid "New user registration"
+msgstr ""
+
+#: src/Modules/Alerts/Message.php:29
+msgid "New form submission"
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:114
+msgid "Purchase revenue requires a direct Plausible Cloud script and a valid site domain, without a proxy."
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:170
+msgid "Purchase revenue goal (Plausible Cloud)"
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:170
+msgid "Create a Purchase revenue goal in Plausible. Track only paid guest receipts from the same consented checkout browser within 30 minutes. No retries, order ID, or customer contact data is sent. Requires a Plausible plan with revenue tracking and no configured proxy."
+msgstr ""
+
+#: src/Modules/Plausible/Module.php:175
+msgid "Plausible site domain for revenue tracking"
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:142
+msgid "Enter the workspace ID and data region. Identified sessions require a Messenger security secret, not an API access token. Test JWTs before enforcing Messenger Security in Intercom. Optional WooCommerce context sends only order count and the latest order status in signed claims; create tagbridge_order_count and tagbridge_last_order_status as protected custom data attributes in Intercom."
+msgstr ""
+
+#: src/Modules/Intercom/Module.php:167
+msgid "Include signed WooCommerce customer context"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:64
+msgid "Deduplicated product views"
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:64
+msgid "Pair browser ViewContent and server events using a shared event ID on public guest product pages. Requires a CAPI token and marketing consent; browser JavaScript is required for these views."
+msgstr ""
+
+#: src/Modules/Meta/SettingsPanel.php:67
+msgid "Checkout, purchase, cart and other conversion events use the server only. Optional paired product views share the same browser and server event ID. Avoid enabling overlapping events in another Meta plugin."
+msgstr ""
+
+#: src/Modules/GA4/SettingsPanel.php:237
+msgid "Accepted means the HTTP request was received, not that Google processed the event. Only explicit rate limits are retried; ambiguous failures are not resent."
+msgstr ""
+
+#: src/Modules/PostHog/SettingsPanel.php:442
+msgid "Accepted means PostHog received the HTTP request. Check your project to verify ingestion. Retries retain the original event UUID and timestamp."
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:544
+msgid "Finish setup"
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:544
+msgid "Setup guide"
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:815
+msgid "Server-side events require consent in both consent modes. Cookieless tracking applies to compatible browser integrations only. Install a WordPress Consent API compatible consent provider to grant consent. Orders without a saved consent snapshot cannot establish consent for delayed server events."
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:139
+msgid "Unknown setup action."
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:142
+msgid "Setup could not be saved. Please try again."
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:171
+msgid "Setup progress"
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:176
+msgid "Choose tools"
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:181
+msgid "Configure integrations"
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:197
+msgid "Which tools do you use?"
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:198
+msgid "Select the services you already use or want to connect. We will enable them and show you where to finish setup."
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:204
+msgid "Select integrations"
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:222
+msgid "Already enabled"
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:228
+msgid "Skip setup"
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:229
+msgid "Continue"
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:247
+msgid "Connect your tools"
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:248
+msgid "Your selected integrations are enabled. Add the connection details for each service now or come back later."
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:264
+msgid "Review"
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:268
+msgid "No integrations selected. You can add tools from the Integrations Hub whenever you need them."
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:273
+msgid "Review privacy settings"
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:277
+msgid "Consent mode is Off. Review your site’s consent and tracking preferences before sending events."
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:279
+msgid "Connect a WordPress Consent API provider to enforce your selected consent mode."
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:281
+msgid "Your consent provider is available. Review your privacy preferences."
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:292
+msgid "Add more tools"
+msgstr ""
+
+#: src/Platform/Admin/Onboarding.php:293
+msgid "Go to Integrations Hub"
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php
+msgid "Settings"
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php
+msgid "Overview"
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php
+msgid "Run setup again"
 msgstr ""

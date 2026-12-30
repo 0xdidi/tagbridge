@@ -45,6 +45,7 @@ final class ClarityTest extends TestCase {
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
 		Functions\when( 'wp_unslash' )->returnArg();
 		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
+		Functions\when( 'is_singular' )->justReturn( true );
 		Functions\when( 'get_post_type' )->justReturn( 'post' );
 		Functions\when( 'wp_print_inline_script_tag' )->alias(
 			function ( $js, $attrs = array() ) {

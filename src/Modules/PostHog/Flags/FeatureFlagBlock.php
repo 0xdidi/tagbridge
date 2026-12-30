@@ -110,7 +110,8 @@ final class FeatureFlagBlock {
 			return '';
 		}
 
-		$default = in_array( strtolower( (string) $pairs['default'] ), array( '1', 'true', 'yes' ), true );
+		$raw_default = trim( (string) $pairs['default'] );
+		$default     = in_array( strtolower( $raw_default ), array( '1', 'true', 'yes' ), true ) ? true : ( in_array( strtolower( $raw_default ), array( '', '0', 'false', 'no' ), true ) ? false : $raw_default );
 		if ( ! Evaluator::matches( $flag_key, (string) $pairs['match'], $default ) ) {
 			return '';
 		}

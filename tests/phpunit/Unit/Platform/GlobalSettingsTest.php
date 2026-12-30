@@ -83,7 +83,7 @@ final class GlobalSettingsTest extends TestCase {
 		);
 
 		$this->assertSame( array( 'administrator', 'editor' ), $sanitized['excluded_roles'] );
-		$this->assertSame( Policy::CONSENT_OFF, $sanitized['consent_mode'] );
+		$this->assertSame( Policy::CONSENT_REQUIRE, $sanitized['consent_mode'] );
 		$this->assertFalse( $sanitized['respect_dnt'] );
 
 		$cleared = GlobalSettings::sanitize(
