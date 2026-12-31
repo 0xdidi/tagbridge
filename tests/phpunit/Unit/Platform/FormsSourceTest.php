@@ -30,6 +30,7 @@ final class FormsSourceTest extends TestCase {
 		GlobalSettings::flush_cache();
 		Functions\when( 'get_option' )->justReturn( array() );
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 		Functions\when( 'sanitize_key' )->alias(
 			static function ( $k ) {

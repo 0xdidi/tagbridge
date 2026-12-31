@@ -122,13 +122,22 @@ bin/deploy-svn.sh       # stage trunk, tag, and .wordpress-org assets in ~/Proje
 
 - **Modules & Catalog:** `tagbridge_module_manifest`, `tagbridge_upcoming_integrations`
 - **EventBus:** `tagbridge_before_dispatch_event`, `tagbridge_event`
-- **Privacy & Consent:** `tagbridge_is_user_excluded`, `tagbridge_privacy_decision`, `tagbridge_consent_api_active`
+- **Privacy & Consent:** `tagbridge_is_user_excluded`, `tagbridge_privacy_decision`, `tagbridge_consent_api_active`, `tagbridge_consent_banner_strings`
 - **WooCommerce:** `tagbridge_purchase_order_statuses`, `tagbridge_order_checkout_meta`
 - **Request Context:** `tagbridge_server_event_ip` (explicit validated IP override), `tagbridge_trusted_proxy_header` (trusted forwarding header selection; see Security)
 - **PostHog:** `tagbridge_posthog_js_config`, `tagbridge_posthog_mask_text_selector`
 - **GA4:** `tagbridge_ga4_gtag_config`
 - **Clarity:** `tagbridge_clarity_tags`
 - **Admin UI:** `tagbridge_module_save_copy`, `tagbridge_after_module_form`
+
+## Consent banner customization
+
+Open **Tagbridge → Privacy & Settings → Customize banner** to configure the native cookie consent banner. The desktop and mobile preview uses the same renderer as the visitor-facing banner but never sets consent cookies or sends tracking events.
+
+Choose a floating card, full-width bar, or centered dialog; set placement, theme, colors, text, font size, corner radius, and the preferences button position. The privacy policy URL defaults to the WordPress privacy page. Advanced CSS accepts only bounded panel declarations for letter spacing, line height, font weight, text alignment, padding, and border width. Blank wording fields use translated defaults; multilingual sites can filter the message array through `tagbridge_consent_banner_strings` for the current locale. Appearance changes do not change existing consent decisions or invalidate delivery queues.
+
+Automatic consent provider selection uses a configured WP Consent API opt-in or opt-out policy, not merely the presence of the API plugin. If an external provider is selected but unavailable, Tagbridge cannot establish consent. Automatic mode uses its own banner when no external provider is configured. If an external policy is registered but not available, it avoids showing a competing banner. The built-in banner controls Tagbridge integrations, not unrelated scripts or cookies. Purge cached pages after changing consent providers or banner settings.
+
 
 ## Repository layout
 

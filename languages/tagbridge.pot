@@ -1926,3 +1926,279 @@ msgstr ""
 #: src/Modules/Webhooks/SettingsPanel.php:129
 msgid "Remove the saved signing secret"
 msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:79
+msgid "Bottom center"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:80
+msgid "Top center"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:81
+msgid "Bottom left"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:82
+msgid "Bottom right"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:83
+msgid "Top left"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:84
+msgid "Top right"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:85
+msgid "Center"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:88
+msgid "Heading"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:89
+msgid "Description"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:90
+msgid "Essential storage notice"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:91
+msgid "Accept button"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:92
+msgid "Reject button"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:93
+msgid "Customize button"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:94
+msgid "Save preferences button"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:95
+msgid "Manage preferences button"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:96
+msgid "Privacy policy link label"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:97
+msgid "Functional category"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:98
+msgid "Preferences category"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:99
+msgid "Analytics category"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:100
+msgid "Marketing category"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:105
+msgid "Consent banner"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:106
+msgid "Customize the built-in banner to match your site. Changes here do not alter consent choices or external consent banners."
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:112 src/Platform/Admin/BannerEditor.php:224
+msgid "Save banner"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:113
+msgid "Restore defaults"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:118
+msgid "Layout"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:122
+msgid "Banner style"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:124
+msgid "Floating card"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:125
+msgid "Full-width bar"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:126
+msgid "Centered dialog"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:130
+msgid "Banner position"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:132
+msgid "Dialogs are centered. Full-width bars use the top or bottom edge."
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:134
+msgid "Preferences button position"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:135
+msgid "Card or dialog width (px)"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:139
+msgid "Appearance"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:143
+msgid "Color theme"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:145
+msgid "Light"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:146
+msgid "Dark"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:147
+msgid "Custom colors"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:155
+msgid "Background"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:156
+msgid "Text color"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:157
+msgid "Primary button"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:158
+msgid "Primary button text"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:159
+msgid "Border color"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:167
+msgid "Some selected colors have low text contrast. Choose more contrasting colors for readable controls."
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:172
+msgid "Typeface"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:174
+msgid "System font"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:175
+msgid "Inherit site font"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:182
+msgid "Font size (px)"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:183
+msgid "Corner radius (px)"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:184
+msgid "Button radius (px)"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:187
+msgid "Shadow"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:189
+msgid "Subtle"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:190
+msgid "None"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:198
+msgid "Text & links"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:199
+msgid "Leave a field blank to use its translated default. Custom wording applies site-wide."
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:211
+msgid "Privacy policy URL"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:214
+msgid "Leave blank to use the WordPress privacy policy page."
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:217
+msgid "Advanced styling"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:219
+msgid "CSS declarations"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:222
+msgid "Allowed panel properties: letter-spacing, line-height, font-weight, text-align, padding (12–40px), and border-width (0–3px). Selectors, URLs, and other properties are ignored."
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:228
+msgid "Live preview"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:230
+msgid "Desktop"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:231
+msgid "Mobile"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:232
+msgid "Reset preview"
+msgstr ""
+
+#: src/Platform/Admin/BannerEditor.php:238
+msgid "Try accepting, rejecting, and reopening preferences. Preview choices never set cookies or send events. Your site’s theme may affect inherited fonts."
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:427
+msgid "Consent banner saved."
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:977
+msgid "No external consent policy is available. Configure a compatible provider or select the built-in banner. Explicit consent cannot be established until a provider is available."
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:979
+msgid "The WP Consent API is active without a configured consent policy. Tagbridge is using its built-in banner."
+msgstr ""
+
+#: src/Platform/Admin/SettingsPage.php:981
+msgid "Customize banner"
+msgstr ""

@@ -56,6 +56,7 @@ final class IdentityTest extends TestCase {
 				'global'  => array( 'consent_mode' => Policy::CONSENT_REQUIRE ),
 			)
 		);
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( false );
 
 		$this->assertNull( Identity::cookie_distinct_id() );
@@ -73,6 +74,7 @@ final class IdentityTest extends TestCase {
 				'global'  => array( 'consent_mode' => Policy::CONSENT_REQUIRE ),
 			)
 		);
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		$this->assertSame( 'anon-1', Identity::cookie_distinct_id() );

@@ -55,7 +55,17 @@ final class PrivacyGate {
 			return 'native';
 		}
 		if ( self::is_consent_api_active() && function_exists( 'wp_has_consent' ) ) {
-			return 'external';
+			// The API alone returns true for all categories without a consent type.
+			// Require an actual opt-in/opt-out policy from the external provider.
+			$type = function_exists( 'wp_get_consent_type' ) ? wp_get_consent_type() : false;
+			if ( in_array( $type, array( 'optin', 'optout' ), true ) ) {
+				return 'external';
+			}
+			// A provider may be installed but not configured for this request.
+			// Avoid competing banners if it registered a consent-type callback.
+			if ( 'external' === $choice || has_filter( 'wp_get_consent_type' ) ) {
+				return 'unavailable';
+			}
 		}
 		return 'external' === $choice ? 'unavailable' : 'native';
 	}

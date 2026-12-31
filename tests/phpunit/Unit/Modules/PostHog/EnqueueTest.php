@@ -119,6 +119,7 @@ final class EnqueueTest extends TestCase {
 				'display_name' => 'Admin',
 			)
 		);
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		( new Enqueue() )->print_snippet();
@@ -139,6 +140,7 @@ final class EnqueueTest extends TestCase {
 			)
 		);
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		( new Enqueue() )->print_snippet();
@@ -165,6 +167,7 @@ final class EnqueueTest extends TestCase {
 				'display_name' => 'Subscriber',
 			)
 		);
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( false );
 
 		( new Enqueue() )->print_snippet();
@@ -194,6 +197,7 @@ final class EnqueueTest extends TestCase {
 				'display_name' => 'Subscriber',
 			)
 		);
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( false );
 
 		( new Enqueue() )->print_snippet();
@@ -224,6 +228,7 @@ final class EnqueueTest extends TestCase {
 				'display_name' => 'Subscriber',
 			)
 		);
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		( new Enqueue() )->print_snippet();
@@ -248,6 +253,7 @@ final class EnqueueTest extends TestCase {
 			)
 		);
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		( new Enqueue() )->print_snippet();
@@ -272,6 +278,7 @@ final class EnqueueTest extends TestCase {
 			)
 		);
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		( new Enqueue() )->print_snippet();
@@ -296,6 +303,7 @@ final class EnqueueTest extends TestCase {
 		);
 		Functions\when( 'get_option' )->justReturn( $opts );
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		( new Enqueue() )->print_snippet();

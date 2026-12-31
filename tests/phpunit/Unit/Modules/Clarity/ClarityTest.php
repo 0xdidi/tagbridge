@@ -101,6 +101,7 @@ final class ClarityTest extends TestCase {
 				),
 			)
 		);
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( false );
 
 		( new Enqueue() )->print_snippet();

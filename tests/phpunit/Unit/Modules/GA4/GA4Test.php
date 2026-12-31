@@ -84,6 +84,7 @@ final class GA4Test extends TestCase {
 				),
 			)
 		);
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		( new Enqueue() )->print_snippet();

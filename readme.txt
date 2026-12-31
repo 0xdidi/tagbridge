@@ -12,7 +12,7 @@ WordPress & WooCommerce analytics, conversion tracking, session replay and webho
 
 == Description ==
 
-Tagbridge is an open-source integration platform for WordPress and WooCommerce. Set up website analytics, ecommerce conversion tracking, heatmaps, session replay, feature flags, server-side event tracking, and webhook automation from one WordPress dashboard.
+Tagbridge is an open-source integration platform for WordPress and WooCommerce. Set up website analytics, ecommerce conversion tracking, heatmaps, session replay, feature flags, server-side event tracking, cookie consent banners, and webhook automation from one WordPress dashboard.
 
 Connect **PostHog**, **Google Analytics 4 (GA4)**, **Microsoft Clarity**, **Meta Pixel & Conversions API (Facebook Pixel)**, **Klaviyo**, **Plausible Analytics**, **Intercom**, **Slack**, **Discord**, and **Webhooks** without editing your theme or installing a separate tracking plugin for every service. Start with a guided setup: choose the tools you already use, enable them together, and follow a connection checklist. Configure privacy and consent once, select the events you need, and connect your WordPress site to analytics tools and automation platforms such as Zapier, Make, and n8n.
 
@@ -60,7 +60,8 @@ Configure global rules once under **Privacy & Settings** and apply them consiste
 * **Consent behavior:** Choose `Off`, `Require consent` (blocks scripts and server events until consent is granted and reacts to live consent updates), or `Cookieless until consent` (compatible browser integrations can run without cookies; server-side events still wait for consent).
 * **Do Not Track and Global Privacy Control:** Optionally suppress browser and server-side tracking when a visitor signals DNT or GPC, including the `DNT: 1` and `Sec-GPC: 1` request headers.
 * **Exclude user roles:** Skip tracking for selected WordPress roles (such as administrators or editors).
-* **Built-in consent banner:** No separate plugin required. Visitors can accept, reject, customize optional service categories, and reopen Privacy preferences at any time. Automatic mode uses the WordPress Consent API when available, otherwise Tagbridge’s own banner. You can explicitly select either provider. First-run tool selection defaults to Require consent; existing site settings are preserved.
+* **Built-in consent banner:** No separate plugin required. Visitors can accept, reject, customize optional service categories, and reopen Privacy preferences at any time. Automatic mode uses a configured opt-in or opt-out WordPress Consent API provider when available, otherwise Tagbridge’s own banner. Installing the API alone does not grant consent. You can explicitly select either provider. First-run tool selection defaults to Require consent; existing site settings are preserved.
+* **Cookie consent banner customization:** Preview desktop and mobile layouts in Privacy & Settings → Customize banner. Choose floating card, full-width bar or centered dialog, placement, colors, font, sizing, button shape, custom text, privacy policy link and restricted CSS declarations. The built-in banner controls Tagbridge integrations only.
 * **Page-cache safe:** Consent checks read the visitor’s current choice in the browser rather than baking it into cached HTML.
 
 == Installation ==
@@ -178,7 +179,7 @@ No data is sent to any external service until you enable an integration and save
 == Changelog ==
 
 = 2.0.0 =
-* Added a built-in visitor consent banner with category preferences, live consent updates, and optional WordPress Consent API integration.
+* Added a customizable built-in visitor consent banner with category preferences, desktop/mobile live preview, layout, color and wording controls, and optional WordPress Consent API integration.
 * Unified integration settings URLs and preserved redirects from earlier links.
 * Added a resumable first-run setup wizard with integration selection, batch enablement, configuration and privacy checklist. Once completed or skipped, setup disappears from primary navigation and can be rerun from Privacy & Settings.
 * Enabled integrations receive native WordPress admin submenu links, removed when disabled.

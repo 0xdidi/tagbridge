@@ -94,6 +94,7 @@ final class MetaTest extends TestCase {
 		Functions\when( 'sanitize_text_field' )->returnArg();
 		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
 		Functions\when( 'wp_salt' )->justReturn( 'test-salt' );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->alias(
 			function ( $category ) {
 				return ConsentCategory::MARKETING === $category && $this->consent;

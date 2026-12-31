@@ -50,6 +50,7 @@ final class KlaviyoTest extends TestCase {
 				return 'tagbridge' === $key ? $this->options : $fallback;
 			}
 		);
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->alias(
 			function ( $category ) {
 				return ConsentCategory::MARKETING === $category && $this->consent;

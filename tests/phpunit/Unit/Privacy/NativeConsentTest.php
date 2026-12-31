@@ -110,11 +110,34 @@ final class NativeConsentTest extends TestCase {
 				),
 			)
 		);
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( false );
 		$_COOKIE[ NativeConsent::cookie_name() ] = '1.1111';
 		$this->assertSame( 'external', PrivacyGate::consent_provider() );
 		$this->assertFalse( PrivacyGate::has_consent( ConsentCategory::MARKETING ) );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
+		$this->assertTrue( PrivacyGate::has_consent( ConsentCategory::MARKETING ) );
+	}
+
+	public function test_bare_api_cannot_grant_consent_and_configured_provider_can_be_unavailable() {
+		Functions\when( 'get_option' )->justReturn(
+			array(
+				'global' => array(
+					'consent_mode'     => Policy::CONSENT_REQUIRE,
+					'consent_provider' => 'auto',
+				),
+			)
+		);
+		Functions\when( 'wp_has_consent' )->justReturn( true );
+		Functions\when( 'wp_get_consent_type' )->justReturn( false );
+		Functions\when( 'has_filter' )->justReturn( false );
+		$this->assertSame( 'native', PrivacyGate::consent_provider() );
+		$this->assertFalse( PrivacyGate::has_consent( ConsentCategory::MARKETING ) );
+		Functions\when( 'has_filter' )->justReturn( true );
+		$this->assertSame( 'unavailable', PrivacyGate::consent_provider() );
+		$this->assertFalse( PrivacyGate::has_consent( ConsentCategory::MARKETING ) );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optout' );
+		$this->assertSame( 'external', PrivacyGate::consent_provider() );
 		$this->assertTrue( PrivacyGate::has_consent( ConsentCategory::MARKETING ) );
 	}
 }

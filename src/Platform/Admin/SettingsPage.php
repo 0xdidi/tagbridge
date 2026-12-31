@@ -14,6 +14,7 @@ use Tagbridge\Platform\Modules\Catalog;
 use Tagbridge\Platform\Modules\ConfigurableModule;
 use Tagbridge\Platform\Modules\Registry;
 use Tagbridge\Platform\Privacy\PrivacyGate;
+use Tagbridge\Platform\Privacy\BannerSettings;
 use Tagbridge\Platform\Settings\GlobalSettings;
 use Tagbridge\Platform\Settings\Options;
 
@@ -130,6 +131,7 @@ final class SettingsPage {
 		add_action( 'admin_post_' . self::ACTION_TOGGLE_MODULE, array( $this, 'handle_toggle_module' ) );
 		add_action( 'admin_post_' . self::ACTION_SAVE_MODULE, array( $this, 'handle_save_module' ) );
 		add_action( 'admin_post_' . self::ACTION_SAVE_GLOBAL, array( $this, 'handle_save_global' ) );
+		add_action( 'admin_post_' . BannerEditor::ACTION, array( $this, 'handle_save_banner' ) );
 		add_action( 'admin_post_' . self::ACTION_TOGGLE_WATCHLIST, array( $this, 'handle_toggle_watchlist' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 	}
@@ -287,6 +289,10 @@ final class SettingsPage {
 			TAGBRIDGE_VERSION,
 			true
 		);
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only navigation.
+		if ( self::hook_suffix() === $hook && isset( $_GET['view'] ) && 'banner' === sanitize_key( wp_unslash( $_GET['view'] ) ) ) {
+			BannerEditor::enqueue();
+		}
 	}
 
 	/**
@@ -405,6 +411,21 @@ final class SettingsPage {
 
 		$this->flash( 'success', __( 'Privacy and platform settings saved.', 'tagbridge' ) );
 		$this->redirect_to( $this->settings_url() );
+	}
+
+	/**
+	 * Save consent banner appearance without changing consent policy.
+	 */
+	public function handle_save_banner() {
+		if ( ! $this->can_manage() ) {
+			wp_die( esc_html__( 'You do not have permission to do that.', 'tagbridge' ), 403 );
+		}
+		check_admin_referer( BannerEditor::ACTION, 'tagbridge_nonce' );
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- BannerSettings validates all fields.
+		$raw = isset( $_POST['tagbridge_banner'] ) && is_array( $_POST['tagbridge_banner'] ) ? wp_unslash( $_POST['tagbridge_banner'] ) : array();
+		BannerSettings::save( $raw );
+		$this->flash( 'success', __( 'Consent banner saved.', 'tagbridge' ) );
+		$this->redirect_to( BannerEditor::url() );
 	}
 
 	/**
@@ -603,7 +624,7 @@ final class SettingsPage {
 					'message' => __( 'That integration could not be found.', 'tagbridge' ),
 				);
 			}
-		} elseif ( 'settings' === $requested_view ) {
+		} elseif ( in_array( $requested_view, array( 'settings', 'banner' ), true ) ) {
 			$active_nav = 'settings';
 		} elseif ( 'setup' === $requested_view || ( '' === $requested_view && Onboarding::should_show() ) ) {
 			$active_nav = 'setup';
@@ -627,7 +648,11 @@ final class SettingsPage {
 				$tools = isset( $_GET['step'] ) && 'tools' === sanitize_key( wp_unslash( $_GET['step'] ) );
 				( new Onboarding( $this->registry ) )->render( $tools );
 			} elseif ( 'settings' === $active_nav ) {
-				$this->render_global_settings();
+				if ( 'banner' === $requested_view ) {
+					BannerEditor::render();
+				} else {
+					$this->render_global_settings();
+				}
 			} else {
 				$this->render_hub();
 			}
@@ -947,6 +972,13 @@ final class SettingsPage {
 						</select>
 						<p class="tagbridge-help tagbridge-help--field"><?php esc_html_e( 'The built-in banner records optional service choices and lets visitors change them later. It controls Tagbridge integrations only. Choose external if another consent banner already manages your site.', 'tagbridge' ); ?></p>
 					</div>
+
+					<?php if ( 'unavailable' === $consent_provider ) : ?>
+						<p class="tagbridge-help"><?php esc_html_e( 'No external consent policy is available. Configure a compatible provider or select the built-in banner. Explicit consent cannot be established until a provider is available.', 'tagbridge' ); ?></p>
+					<?php elseif ( 'native' === $consent_provider && 'auto' === $provider_choice && PrivacyGate::is_consent_api_active() ) : ?>
+						<p class="tagbridge-help"><?php esc_html_e( 'The WP Consent API is active without a configured consent policy. Tagbridge is using its built-in banner.', 'tagbridge' ); ?></p>
+					<?php endif; ?>
+					<p><a class="button" href="<?php echo esc_url( BannerEditor::url() ); ?>"><?php esc_html_e( 'Customize banner', 'tagbridge' ); ?></a></p>
 
 					<div class="tagbridge-field">
 						<label class="tagbridge-label" for="tagbridge-global-consent-mode"><?php esc_html_e( 'Consent behavior', 'tagbridge' ); ?></label>

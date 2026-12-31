@@ -81,11 +81,14 @@ final class NativeConsent {
 		);
 		$js     = <<<'JS'
 (function(c){
-window.tagbridgeConsentEvent=c.source==='native'?'tagbridge_consent_change':'wp_listen_for_consent_change';
+window.tagbridgeConsentEvent='tagbridge_consent_change';
 var index={functional:0,preferences:1,statistics:2,'statistics-anonymous':2,marketing:3};
 window.tagbridgeHasConsent=function(category){
  if(c.source==='external'){
-  try{return typeof window.wp_has_consent==='function'&&window.wp_has_consent(category)===true;}catch(e){return false;}
+  try{
+   var type=typeof window.wp_consent_type!=='undefined'?window.wp_consent_type:window.wp_fallback_consent_type;
+   return (type==='optin'||type==='optout')&&typeof window.wp_has_consent==='function'&&window.wp_has_consent(category)===true;
+  }catch(e){return false;}
  }
  if(c.source!=='native'||!Object.prototype.hasOwnProperty.call(index,category))return false;
  var token=document.cookie.split(';').map(function(s){return s.trim();}).filter(function(s){return s.indexOf(c.cookie+'=')===0;});
@@ -93,6 +96,15 @@ window.tagbridgeHasConsent=function(category){
  var value=token[0].slice(c.cookie.length+1);
  return value.length===6&&/^1\.[01]{4}$/.test(value)&&value.charAt(2+index[category])==='1';
 };
+if(c.source==='external'){
+ function sync(){
+  var detail={};
+  Object.keys(index).forEach(function(category){detail[category]=window.tagbridgeHasConsent(category)?'allow':'deny';});
+  document.dispatchEvent(new CustomEvent(window.tagbridgeConsentEvent,{detail:detail}));
+ }
+ document.addEventListener('wp_listen_for_consent_change',sync);
+ document.addEventListener('wp_consent_type_defined',sync);
+}
 })(%s);
 JS;
 		wp_print_inline_script_tag( sprintf( $js, wp_json_encode( $config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) ), array( 'id' => 'tagbridge-consent-resolver' ) );
@@ -109,26 +121,12 @@ JS;
 		}
 		wp_enqueue_style( 'tagbridge-consent', TAGBRIDGE_URL . 'assets/css/consent.css', array(), TAGBRIDGE_VERSION );
 		wp_enqueue_script( 'tagbridge-consent', TAGBRIDGE_URL . 'assets/js/consent.js', array(), TAGBRIDGE_VERSION, true );
-		$config = array(
-			'cookie'     => self::cookie_name(),
-			'path'       => '/',
-			'privacyUrl' => get_privacy_policy_url(),
-			'strings'    => array(
-				'title'       => __( 'Your privacy choices', 'tagbridge' ),
-				'description' => __( 'Choose which optional services this site can use. You can change your choices at any time.', 'tagbridge' ),
-				'essential'   => __( 'Essential storage keeps your privacy choices. Optional services are controlled below.', 'tagbridge' ),
-				'functional'  => __( 'Functional services', 'tagbridge' ),
-				'preferences' => __( 'Preferences', 'tagbridge' ),
-				'statistics'  => __( 'Analytics', 'tagbridge' ),
-				'marketing'   => __( 'Marketing', 'tagbridge' ),
-				'accept'      => __( 'Accept all', 'tagbridge' ),
-				'reject'      => __( 'Reject optional', 'tagbridge' ),
-				'customize'   => __( 'Customize', 'tagbridge' ),
-				'save'        => __( 'Save preferences', 'tagbridge' ),
-				'manage'      => __( 'Privacy preferences', 'tagbridge' ),
-				'policy'      => __( 'Privacy policy', 'tagbridge' ),
-				'error'       => __( 'Your choices could not be saved. Previous choices remain in effect.', 'tagbridge' ),
-			),
+		$config = array_merge(
+			BannerSettings::presentation(),
+			array(
+				'cookie' => self::cookie_name(),
+				'path'   => '/',
+			)
 		);
 		wp_add_inline_script( 'tagbridge-consent', 'window.tagbridgeConsentConfig=' . wp_json_encode( $config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) . ';', 'before' );
 	}

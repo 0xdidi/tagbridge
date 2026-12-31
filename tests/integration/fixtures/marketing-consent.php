@@ -20,3 +20,10 @@ if ( ! function_exists( 'wp_has_consent' ) ) {
 		return ! empty( $GLOBALS[ 'tagbridge_test_' . $category . '_consent' ] );
 	}
 }
+
+/** Synthetic provider uses opt-in consent. */
+if ( ! function_exists( 'wp_get_consent_type' ) ) {
+	function wp_get_consent_type() { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound
+		return 'optin';
+	}
+}

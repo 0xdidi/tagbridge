@@ -30,6 +30,7 @@ final class EventBusTest extends TestCase {
 		GlobalSettings::flush_cache();
 
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->alias(
 			function ( $category ) {
 				return ConsentCategory::STATISTICS === $category;
@@ -295,6 +296,7 @@ final class EventBusTest extends TestCase {
 		);
 
 		$bus->dispatch( new Event( 'product_viewed', array(), array(), 'denied' ) );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 		$bus->dispatch( new Event( 'product_viewed', array(), array(), 'granted' ) );
 

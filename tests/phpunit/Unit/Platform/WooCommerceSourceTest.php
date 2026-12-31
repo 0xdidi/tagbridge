@@ -191,6 +191,7 @@ final class WooCommerceSourceTest extends TestCase {
 	public function test_order_completed_is_idempotent_across_repeated_status_transitions() {
 		Functions\when( 'get_option' )->justReturn( array() );
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		$order = $this->make_order( 101, 0, 120.00 );
@@ -228,6 +229,7 @@ final class WooCommerceSourceTest extends TestCase {
 		Functions\when( 'is_user_logged_in' )->justReturn( true );
 		Functions\when( 'wp_get_current_user' )->justReturn( $buyer );
 		Functions\when( 'get_userdata' )->justReturn( $buyer );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->alias(
 			function ( $category ) {
 				return ConsentCategory::MARKETING !== $category;
@@ -274,6 +276,7 @@ final class WooCommerceSourceTest extends TestCase {
 
 		Functions\when( 'is_user_logged_in' )->justReturn( true );
 		Functions\when( 'wp_get_current_user' )->justReturn( $admin_user );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 		Functions\when( 'get_userdata' )->alias(
 			function ( $user_id ) use ( $admin_user, $customer_user ) {
@@ -305,6 +308,7 @@ final class WooCommerceSourceTest extends TestCase {
 	public function test_paid_status_triggers_order_completed_once_with_enriched_properties() {
 		Functions\when( 'get_option' )->justReturn( array() );
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 		Functions\when( 'get_the_terms' )->justReturn( array( (object) array( 'name' => 'Apparel' ) ) );
 
@@ -420,6 +424,7 @@ final class WooCommerceSourceTest extends TestCase {
 	public function test_refund_cancelled_and_failed_lifecycle_events_respect_idempotency() {
 		Functions\when( 'get_option' )->justReturn( array() );
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		$order  = $this->make_order( 501, 0, 75.00 );
@@ -458,6 +463,7 @@ final class WooCommerceSourceTest extends TestCase {
 			array( 'global' => array( 'consent_mode' => Policy::CONSENT_REQUIRE ) )
 		);
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		$order  = $this->make_order( 601 );
@@ -470,6 +476,7 @@ final class WooCommerceSourceTest extends TestCase {
 		$source->on_store_api_checkout( $order );
 		$this->assertSame( array(), $order->get_meta( WooCommerceSource::ORDER_DENIED_CONSENT_META ) );
 
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( false );
 		$source->on_order_completed( 601, $order );
 		$source->on_order_completed( 602, $legacy );
