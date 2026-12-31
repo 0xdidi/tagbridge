@@ -1,0 +1,52 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { test } = require('node:test');
+const vm = require('node:vm');
+
+function harness(mode, { granted = false, api = true, cookie = '', gpc = false } = {}) {
+    const bootstrap = fs.readFileSync('src/Modules/GA4/Frontend/Enqueue.php', 'utf8').match(/<<<'JS'\n([\s\S]*?)\nJS;/)[1];
+    const handlers = {}, scripts = [], window = {};
+    window.wp_has_consent = () => true;
+    const permissions = { statistics: granted, marketing: false };
+    if (api) window.tagbridgeHasConsent = category => permissions[category];
+    const document = {
+        cookie, readyState: 'loading',
+        addEventListener(name, fn) { handlers[name] = fn; },
+        createElement: () => ({}),
+        head: { appendChild(node) { scripts.push(node); } },
+    };
+    vm.runInNewContext(bootstrap.replace('%s', JSON.stringify({
+        src: 'https://www.googletagmanager.com/gtag/js?id=G-TEST', id: 'G-TEST',
+        config: { send_page_view: true }, mode, respectDnt: true, statsCat: 'statistics', mktCat: 'marketing',
+    })), { window, document, navigator: { globalPrivacyControl: gpc } });
+    return { handlers, scripts, window, change(category, val) { permissions[category] = val === "allow"; handlers.wp_listen_for_consent_change({detail:{[category]:val}}); } };
+}
+
+test('GA4 Require does not request Google until statistics consent', () => {
+    const missing = harness('require', { api:false, cookie:'wp_consent_statistics=allow' });
+    missing.handlers.DOMContentLoaded();
+    missing.change('statistics','allow');
+    assert.equal(missing.scripts.length, 0);
+    const h = harness('require');
+    h.handlers.DOMContentLoaded();
+    assert.equal(h.scripts.length, 0);
+    h.change('marketing','allow');
+    assert.equal(h.scripts.length, 0);
+    h.change('statistics','allow');
+    assert.equal(h.scripts.length, 1);
+    h.change('statistics','deny');
+    assert.equal(h.window.dataLayer.at(-1)[2].analytics_storage,'denied');
+    h.change('statistics','allow');
+    assert.equal(h.scripts.length, 1);
+});
+test('GA4 recognizes consent provider after DOM readiness; cookieless explicitly starts denied', () => {
+    const h = harness('require', {granted:true});
+    assert.equal(h.scripts.length, 0);
+    h.handlers.DOMContentLoaded();
+    assert.equal(h.scripts.length,1);
+    const advanced = harness('cookieless_until_consent', {api:false});
+    assert.equal(advanced.scripts.length,1);
+    assert.equal(advanced.window.dataLayer[0][2].analytics_storage,'denied');
+    assert.equal(harness('off').scripts.length,1);
+    assert.equal(harness('off',{gpc:true}).scripts.length,0);
+});

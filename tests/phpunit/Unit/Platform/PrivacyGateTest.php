@@ -42,8 +42,16 @@ final class PrivacyGateTest extends TestCase {
 		$this->assertSame( ConsentCategory::all(), PrivacyGate::denied_consent_categories() );
 	}
 
+	public function test_api_without_policy_does_not_grant_tracking() {
+		Functions\when( 'get_option' )->justReturn( array( 'global' => array( 'consent_mode' => Policy::CONSENT_REQUIRE ) ) );
+		Functions\when( 'wp_get_consent_type' )->justReturn( false );
+		Functions\when( 'wp_has_consent' )->justReturn( true );
+		$this->assertFalse( PrivacyGate::decision()['allowed'] );
+	}
+
 	public function test_consent_categories_are_independent() {
 		Functions\when( 'get_option' )->justReturn( array( 'global' => array( 'consent_mode' => Policy::CONSENT_REQUIRE ) ) );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->alias(
 			static function ( $category ) {
 				return ConsentCategory::STATISTICS === $category;

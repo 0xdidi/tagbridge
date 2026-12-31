@@ -16,6 +16,7 @@ use Tagbridge\Modules\PostHog\Connection\Validator;
 use Tagbridge\Modules\PostHog\Events\Dispatcher;
 use Tagbridge\Modules\PostHog\Flags\FeatureFlagBlock;
 use Tagbridge\Modules\PostHog\Frontend\Enqueue;
+use Tagbridge\Platform\Privacy\PrivacyGate;
 use Tagbridge\Platform\Modules\ConfigurableModule;
 use Tagbridge\Platform\Modules\EventSubscriberInterface;
 
@@ -218,6 +219,10 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 */
 	public function capture_order_distinct_id( array $meta, $order ) {
 		unset( $order );
+		$decision = PrivacyGate::decision( ConsentCategory::STATISTICS );
+		if ( empty( $decision['allowed'] ) || ! empty( $decision['cookieless'] ) ) {
+			return $meta;
+		}
 		$distinct_id = $this->visitor_distinct_id();
 		if ( '' !== $distinct_id ) {
 			$meta[ self::ORDER_DISTINCT_ID_META ] = $distinct_id;

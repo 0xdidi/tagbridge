@@ -193,6 +193,7 @@ final class WooCommerceSourceTest extends TestCase {
 	public function test_order_completed_is_idempotent_across_repeated_status_transitions() {
 		Functions\when( 'get_option' )->justReturn( array() );
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		$order = $this->make_order( 101, 0, 120.00 );
@@ -231,15 +232,14 @@ final class WooCommerceSourceTest extends TestCase {
 		Functions\when( 'is_user_logged_in' )->justReturn( true );
 		Functions\when( 'wp_get_current_user' )->justReturn( $buyer );
 		Functions\when( 'get_userdata' )->justReturn( $buyer );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->alias(
 			function ( $category ) {
 				return ConsentCategory::MARKETING !== $category;
 			}
 		);
 
-		Filters\expectApplied( 'tagbridge_order_checkout_meta' )
-			->once()
-			->andReturn( array( '_tagbridge_distinct_id' => 'anon-ph-id' ) );
+		Filters\expectApplied( 'tagbridge_order_checkout_meta' )->never();
 
 		$order = $this->make_order( 201, 12, 75.00 );
 
@@ -253,7 +253,7 @@ final class WooCommerceSourceTest extends TestCase {
 		$this->assertCount( 0, $events );
 		$this->assertSame( '1', $order->get_meta( WooCommerceSource::ORDER_EXCLUDED_META ) );
 		$this->assertSame( array( ConsentCategory::MARKETING ), $order->get_meta( WooCommerceSource::ORDER_DENIED_CONSENT_META ) );
-		$this->assertSame( 'anon-ph-id', $order->get_meta( '_tagbridge_distinct_id' ) );
+		$this->assertSame( '', $order->get_meta( '_tagbridge_distinct_id' ) );
 		$this->assertNotSame( '', $order->get_meta( WooCommerceSource::ORDER_CHECKOUT_TRACKED_META ) );
 	}
 
@@ -279,6 +279,7 @@ final class WooCommerceSourceTest extends TestCase {
 
 		Functions\when( 'is_user_logged_in' )->justReturn( true );
 		Functions\when( 'wp_get_current_user' )->justReturn( $admin_user );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 		Functions\when( 'get_userdata' )->alias(
 			function ( $user_id ) use ( $admin_user, $customer_user ) {
@@ -310,6 +311,7 @@ final class WooCommerceSourceTest extends TestCase {
 	public function test_paid_status_triggers_order_completed_once_with_enriched_properties() {
 		Functions\when( 'get_option' )->justReturn( array() );
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 		Functions\when( 'get_the_terms' )->justReturn( array( (object) array( 'name' => 'Apparel' ) ) );
 
@@ -429,6 +431,7 @@ final class WooCommerceSourceTest extends TestCase {
 	public function test_refund_cancelled_and_failed_lifecycle_events_respect_idempotency() {
 		Functions\when( 'get_option' )->justReturn( array() );
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		$order  = $this->make_order( 501, 0, 75.00 );
@@ -473,6 +476,7 @@ final class WooCommerceSourceTest extends TestCase {
 			)
 		);
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		// Admin/API/pre-plugin order: no checkout snapshot meta at all.
@@ -485,6 +489,8 @@ final class WooCommerceSourceTest extends TestCase {
 
 		$source = new WooCommerceSource( $bus );
 		$source->on_order_completed( 601 );
+		$order->update_meta_data( WooCommerceSource::ORDER_CHECKOUT_TRACKED_META, '100' );
+		$source->on_order_completed( 601, $order );
 
 		$this->assertCount( 0, $events );
 		// Not marked tracked: a later retry (e.g. mode change) can still send.
@@ -502,6 +508,7 @@ final class WooCommerceSourceTest extends TestCase {
 			)
 		);
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( false );
 
 		$order = $this->make_order(
@@ -528,6 +535,7 @@ final class WooCommerceSourceTest extends TestCase {
 	public function test_fresh_pending_claim_blocks_duplicate_dispatch() {
 		Functions\when( 'get_option' )->justReturn( array() );
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->justReturn( true );
 
 		$order = $this->make_order(

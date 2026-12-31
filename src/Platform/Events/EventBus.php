@@ -90,8 +90,7 @@ final class EventBus {
 		$accepted = 0;
 
 		$skip_session_consent = (bool) $event->context( 'skip_session_consent', false );
-		$denied_categories    = $event->context( 'denied_consent_categories', array() );
-		$denied_categories    = is_array( $denied_categories ) ? $denied_categories : array();
+		$denied_categories    = $event->context( 'denied_consent_categories' );
 		$wp_user              = $event->context( 'wp_user', null );
 		$consent_mode         = GlobalSettings::consent_mode();
 
@@ -99,10 +98,9 @@ final class EventBus {
 			$category = $subscriber->consent_category();
 
 			if ( $skip_session_consent ) {
-				$has_consent = ! in_array( $category, $denied_categories, true );
-				// The snapshot is the consent evidence: a category not in
-				// the denied list was granted at snapshot time.
-				$eval = Policy::evaluate_consent( $consent_mode, true, $has_consent );
+				$has_snapshot = is_array( $denied_categories );
+				$has_consent  = $has_snapshot && ! in_array( $category, $denied_categories, true );
+				$eval         = Policy::evaluate_consent( $consent_mode, $has_snapshot, $has_consent );
 			} else {
 				$eval = PrivacyGate::decision( $category, $wp_user );
 			}

@@ -310,7 +310,7 @@ final class WooCommerceSource {
 			$order->update_meta_data( self::ORDER_EXCLUDED_META, '1' );
 		}
 
-		$denied_consent = PrivacyGate::denied_consent_categories();
+		$denied_consent = Policy::CONSENT_OFF === GlobalSettings::consent_mode() ? ConsentCategory::all() : PrivacyGate::denied_consent_categories();
 		$order->update_meta_data( self::ORDER_DENIED_CONSENT_META, $denied_consent );
 		$order->update_meta_data( self::ORDER_CONSENT_SNAPSHOT_META, '1' );
 
@@ -320,7 +320,7 @@ final class WooCommerceSource {
 		 * @param array<string,mixed> $meta  Key-value pairs saved via $order->update_meta_data().
 		 * @param object              $order The WooCommerce order object.
 		 */
-		$module_meta = (array) apply_filters( 'tagbridge_order_checkout_meta', array(), $order );
+		$module_meta = $excluded ? array() : (array) apply_filters( 'tagbridge_order_checkout_meta', array(), $order );
 		foreach ( $module_meta as $meta_key => $meta_value ) {
 			if ( is_string( $meta_key ) && '' !== $meta_key ) {
 				$order->update_meta_data( $meta_key, $meta_value );
@@ -328,6 +328,9 @@ final class WooCommerceSource {
 		}
 
 		$order->save();
+		if ( $excluded ) {
+			return;
+		}
 
 		$this->bus->dispatch(
 			new Event(
@@ -524,13 +527,8 @@ final class WooCommerceSource {
 	 */
 	private function snapshot_denied_categories( $order ) {
 		$denied = $order->get_meta( self::ORDER_DENIED_CONSENT_META );
-		$denied = is_array( $denied ) ? array_values( array_filter( array_map( 'strval', $denied ) ) ) : array();
-
-		$has_snapshot = '1' === (string) $order->get_meta( self::ORDER_CONSENT_SNAPSHOT_META )
-			|| '' !== (string) $order->get_meta( self::ORDER_CHECKOUT_TRACKED_META )
-			|| ! empty( $denied );
-
-		if ( ! $has_snapshot && Policy::CONSENT_OFF !== GlobalSettings::consent_mode() ) {
+		// A legacy checkout tracking timestamp alone is not evidence of consent.
+		if ( ! is_array( $denied ) || ( empty( $denied ) && '1' !== (string) $order->get_meta( self::ORDER_CONSENT_SNAPSHOT_META ) ) ) {
 			return ConsentCategory::all();
 		}
 

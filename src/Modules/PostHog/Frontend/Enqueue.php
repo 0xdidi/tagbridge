@@ -161,23 +161,21 @@ final class Enqueue {
 	 * @return string
 	 */
 	private function consent_wait_stub( $init_js, $respect_dnt ) {
-		$dnt_guard   = $respect_dnt
-			? 'if(navigator.doNotTrack==="1"||window.doNotTrack==="1"){return;}'
+		$dnt_guard = $respect_dnt
+			? 'if(navigator.doNotTrack==="1"||window.doNotTrack==="1"||navigator.globalPrivacyControl===true){return;}'
 			: '';
-		$cookie_name = wp_json_encode( $this->consent_cookie_name() );
-		$category    = wp_json_encode( ConsentCategory::STATISTICS );
+		$category  = wp_json_encode( ConsentCategory::STATISTICS );
 
 		return '(function(){'
-			. 'var ck=' . $cookie_name . ',cat=' . $category . ';'
-			. 'function hasCookie(){var m=document.cookie.match(new RegExp("(?:^|; )"+ck+"=([^;]*)"));return !!m&&decodeURIComponent(m[1])==="allow";}'
-			. 'function hasConsent(){return typeof window.wp_has_consent==="function"?!!window.wp_has_consent(cat):hasCookie();}'
+			. 'var cat=' . $category . ';'
+			. 'function hasConsent(){return typeof window.tagbridgeHasConsent==="function"&&window.tagbridgeHasConsent(cat)===true;}'
 			. 'function boot(){if(window.__tagbridgePostHogLoaded){return;}' . $dnt_guard . 'window.__tagbridgePostHogLoaded=true;' . $init_js . '}'
 			. 'if(hasConsent()){boot();}'
 			. 'document.addEventListener("DOMContentLoaded",function(){if(hasConsent()){boot();}});'
-			. 'document.addEventListener("wp_listen_for_consent_change",function(e){'
+			. 'document.addEventListener(window.tagbridgeConsentEvent||"wp_listen_for_consent_change",function(e){'
 			. 'if(!e.detail||typeof e.detail[cat]==="undefined"){return;}'
-			. 'if(e.detail[cat]==="allow"){if(!window.__tagbridgePostHogLoaded){boot();}else if(window.posthog&&window.posthog.opt_in_capturing){window.posthog.opt_in_capturing();}}'
-			. 'else if(e.detail[cat]==="deny"){if(window.posthog&&window.posthog.opt_out_capturing){window.posthog.opt_out_capturing();}}'
+			. 'if((hasConsent())){if(!window.__tagbridgePostHogLoaded){boot();}else if(window.posthog&&window.posthog.opt_in_capturing){window.posthog.opt_in_capturing();}}'
+			. 'else if(typeof window.tagbridgeHasConsent==="function"||e.detail[cat]==="deny"){if(window.posthog&&window.posthog.opt_out_capturing){window.posthog.opt_out_capturing();}}'
 			. '});'
 			. '})();';
 	}
@@ -202,7 +200,6 @@ final class Enqueue {
 
 		$options = array(
 			'category'    => ConsentCategory::STATISTICS,
-			'cookie'      => $this->consent_cookie_name(),
 			'persistence' => $user_cookieless ? 'memory' : 'localStorage+cookie',
 			'replay'      => $replay_enabled,
 		);
@@ -211,36 +208,20 @@ final class Enqueue {
 
 		$js = <<<'JS'
 (function(k,c,o){
-function hasCookie(){var m=document.cookie.match(new RegExp('(?:^|; )'+o.cookie+'=([^;]*)'));return !!m&&decodeURIComponent(m[1])==='allow';}
-function hasConsent(){return typeof window.wp_has_consent==='function'?!!window.wp_has_consent(o.category):hasCookie();}
-var on=hasCookie();
+function hasConsent(){return typeof window.tagbridgeHasConsent==='function'&&window.tagbridgeHasConsent(o.category)===true;}
+var on=hasConsent();
 if(on){c.persistence=o.persistence;if(o.replay){c.disable_session_recording=false;}}
 posthog.init(k,c);%s
 function apply(v){if(v===on){return;}on=v;
 if(v){if(window.posthog&&window.posthog.set_config){window.posthog.set_config({persistence:o.persistence});}if(o.replay&&window.posthog&&window.posthog.startSessionRecording){window.posthog.startSessionRecording();}if(window.posthog&&window.posthog.opt_in_capturing){window.posthog.opt_in_capturing();}}
 else{if(window.posthog&&window.posthog.stopSessionRecording){window.posthog.stopSessionRecording();}if(window.posthog&&window.posthog.set_config){window.posthog.set_config({persistence:'memory'});}}}
-document.addEventListener('wp_listen_for_consent_change',function(e){var d=e&&e.detail||{};if(d[o.category]==='allow'){apply(true);}else if(d[o.category]==='deny'){apply(false);}});
-function check(){if(typeof window.wp_has_consent==='function'){apply(hasConsent());}}
+document.addEventListener(window.tagbridgeConsentEvent||'wp_listen_for_consent_change',function(e){if(typeof window.tagbridgeHasConsent==='function'){apply(hasConsent());return;}var d=e&&e.detail||{};if(d[o.category]==='allow'){apply(hasConsent());}else if(d[o.category]==='deny'){apply(false);}});
+function check(){if(typeof window.tagbridgeHasConsent==='function'||typeof window.wp_has_consent==='function'){apply(hasConsent());}}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',check);}else{check();}
 })(%s,%s,%s);
 JS;
 
 		return sprintf( $js, $identify_block, wp_json_encode( $key ), wp_json_encode( $config ), wp_json_encode( $options ) );
-	}
-
-	/**
-	 * WP Consent API cookie name for statistics.
-	 *
-	 * @return string
-	 */
-	private function consent_cookie_name() {
-		$prefix = 'wp_consent';
-		if ( function_exists( 'apply_filters' ) ) {
-			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-			$prefix = (string) apply_filters( 'wp_consent_cookie_prefix', $prefix );
-		}
-
-		return $prefix . '_' . ConsentCategory::STATISTICS;
 	}
 
 	/**
@@ -250,7 +231,7 @@ JS;
 	 * @return string
 	 */
 	private function wrap_dnt_guard( $js ) {
-		return "(function(){\nif(navigator.doNotTrack===\"1\"||window.doNotTrack===\"1\"){return;}\n" . $js . "\n})();";
+		return "(function(){\nif(navigator.doNotTrack===\"1\"||window.doNotTrack===\"1\"||navigator.globalPrivacyControl===true){return;}\n" . $js . "\n})();";
 	}
 
 	/**
@@ -259,14 +240,14 @@ JS;
 	 * @return string
 	 */
 	private function reset_call() {
-		if ( empty( $_COOKIE[ self::RESET_COOKIE ] ) || is_user_logged_in() ) {
-			return '';
+		$path   = defined( 'COOKIEPATH' ) && COOKIEPATH ? COOKIEPATH : '/';
+		$domain = defined( 'COOKIE_DOMAIN' ) && COOKIE_DOMAIN ? COOKIE_DOMAIN : '';
+		$clear  = self::RESET_COOKIE . '=; path=' . $path . '; max-age=0; SameSite=Lax' . ( is_ssl() ? '; Secure' : '' );
+		$js     = 'if(document.cookie.split(";").some(function(c){return c.trim()==="' . self::RESET_COOKIE . '=1";})){posthog.reset();document.cookie=' . wp_json_encode( $clear ) . ';';
+		if ( '' !== $domain ) {
+			$js .= 'document.cookie=' . wp_json_encode( $clear . '; domain=' . $domain ) . ';';
 		}
-
-		$path  = defined( 'COOKIEPATH' ) && COOKIEPATH ? COOKIEPATH : '/';
-		$clear = self::RESET_COOKIE . '=; path=' . $path . '; max-age=0';
-
-		return 'posthog.reset();document.cookie=' . wp_json_encode( $clear ) . ';';
+		return $js . '}';
 	}
 
 	/**

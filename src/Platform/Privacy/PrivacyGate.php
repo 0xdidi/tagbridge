@@ -22,9 +22,36 @@ final class PrivacyGate {
 	 * @return void
 	 */
 	public static function register() {
+		add_action( 'wp_head', array( self::class, 'print_resolver' ), 0 );
 		if ( defined( 'TAGBRIDGE_FILE' ) ) {
 			add_filter( 'wp_consent_api_registered_' . plugin_basename( TAGBRIDGE_FILE ), '__return_true' );
 		}
+	}
+
+	/** Resolve live consent only under a configured external policy. */
+	public static function print_resolver() {
+		if ( Policy::CONSENT_OFF === GlobalSettings::consent_mode() || is_feed() || is_embed() ) {
+			return;
+		}
+		$js = <<<'JS'
+window.tagbridgeConsentEvent='tagbridge_consent_change';
+window.tagbridgeHasConsent=function(category){
+ try{
+  var type=typeof window.wp_consent_type!=='undefined'?window.wp_consent_type:window.wp_fallback_consent_type;
+  return (type==='optin'||type==='optout')&&typeof window.wp_has_consent==='function'&&window.wp_has_consent(category)===true;
+ }catch(e){return false;}
+};
+(function(){
+ function sync(){
+  var detail={};
+  ['statistics','marketing'].forEach(function(cat){detail[cat]=window.tagbridgeHasConsent(cat)?'allow':'deny';});
+  document.dispatchEvent(new CustomEvent(window.tagbridgeConsentEvent,{detail:detail}));
+ }
+ document.addEventListener('wp_listen_for_consent_change',sync);
+ document.addEventListener('wp_consent_type_defined',sync);
+})();
+JS;
+		wp_print_inline_script_tag( $js, array( 'id' => 'tagbridge-consent-resolver' ) );
 	}
 
 	/**
@@ -33,7 +60,7 @@ final class PrivacyGate {
 	 * @return bool
 	 */
 	public static function is_consent_api_active() {
-		$active = function_exists( 'wp_has_consent' );
+		$active = function_exists( 'wp_has_consent' ) && function_exists( 'wp_get_consent_type' ) && in_array( wp_get_consent_type(), array( 'optin', 'optout' ), true );
 
 		/**
 		 * Filter whether the WordPress Consent API is considered active.
@@ -92,12 +119,12 @@ final class PrivacyGate {
 			return false;
 		}
 
-		if ( ! isset( $_SERVER['HTTP_DNT'] ) ) {
-			return false;
+		foreach ( array( 'HTTP_DNT', 'HTTP_SEC_GPC' ) as $header ) {
+			if ( isset( $_SERVER[ $header ] ) && is_string( $_SERVER[ $header ] ) && Policy::is_dnt_enabled( sanitize_text_field( wp_unslash( $_SERVER[ $header ] ) ) ) ) {
+				return true;
+			}
 		}
-
-		$dnt = sanitize_text_field( wp_unslash( $_SERVER['HTTP_DNT'] ) );
-		return Policy::is_dnt_enabled( $dnt );
+		return false;
 	}
 
 	/**
