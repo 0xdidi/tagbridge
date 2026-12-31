@@ -56,10 +56,12 @@ final class EventBus {
 	/**
 	 * Dispatch a normalized event to all eligible subscribers.
 	 *
-	 * @param Event $event Event to dispatch.
+	 * @param Event         $event Event to dispatch.
+	 * @param string[]      $skip_subscribers Already accepted deliveries for this occurrence.
+	 * @param callable|null $on_accept Persist a newly accepted subscriber before continuing.
 	 * @return int Number of subscribers that accepted the event without throwing.
 	 */
-	public function dispatch( Event $event ) {
+	public function dispatch( Event $event, array $skip_subscribers = array(), $on_accept = null ) {
 		/**
 		 * Fires immediately before an event is evaluated and fanned out.
 		 *
@@ -95,6 +97,9 @@ final class EventBus {
 		$consent_mode         = GlobalSettings::consent_mode();
 
 		foreach ( $this->subscribers as $subscriber ) {
+			if ( in_array( $subscriber->id(), $skip_subscribers, true ) ) {
+				continue;
+			}
 			$category = $subscriber->consent_category();
 
 			if ( $skip_session_consent ) {
@@ -116,11 +121,18 @@ final class EventBus {
 			);
 
 			try {
-				if ( false !== $subscriber->handle_event( $scoped_event ) ) {
-					++$accepted;
-				}
+				$was_accepted = false !== $subscriber->handle_event( $scoped_event );
 			} catch ( \Throwable $e ) {
 				$this->log( $subscriber->id() . ' failed on ' . $event->name() . ': ' . $e->getMessage() );
+				continue;
+			}
+			if ( $was_accepted ) {
+				++$accepted;
+				// A receipt persistence failure is not a provider failure. Stop
+				// before accepting more deliveries without durable receipts.
+				if ( is_callable( $on_accept ) ) {
+					$on_accept( $subscriber->id() );
+				}
 			}
 		}
 

@@ -124,4 +124,33 @@ final class DispatcherTest extends TestCase {
 		$this->assertArrayNotHasKey( '$session_id', $props );
 		$this->assertSame( 23, $props['order_id'] );
 	}
+
+	#[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+	#[\PHPUnit\Framework\Attributes\PreserveGlobalState( false )]
+	public function test_lifecycle_capture_is_not_accepted_if_sdk_flush_fails() {
+		Functions\when( 'get_option' )->justReturn(
+			array(
+				'posthog' => array(
+					'project_api_key' => 'phc_test',
+					'server_events'   => array(
+						'enabled'         => true,
+						'order_completed' => true,
+					),
+				),
+			)
+		);
+		$client = new \Tagbridge\Core\Events\ServerClient();
+		$this->assertTrue( $client->init( 'phc_test', 'https://example.invalid' ) );
+		$sdk = new class( 'phc_test', array( 'consumer' => 'noop' ) ) extends \PostHog\Client {
+			public function capture( array $message ) {
+				return true; }
+			public function flush() {
+				return false; }
+		};
+		\PostHog\PostHog::init( null, array(), $sdk );
+		$dispatcher = new Dispatcher();
+		( new \ReflectionProperty( Dispatcher::class, 'client' ) )->setValue( $dispatcher, $client );
+		( new \ReflectionProperty( Dispatcher::class, 'attempted' ) )->setValue( $dispatcher, true );
+		$this->assertFalse( $dispatcher->capture( 'order_completed', 'test-user', array(), false ) );
+	}
 }

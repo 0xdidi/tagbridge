@@ -135,7 +135,7 @@ function sync(){
 stats=read(opts.statsCat);marketing=read(opts.mktCat);update();
 }
 document.addEventListener(window.tagbridgeConsentEvent||'wp_listen_for_consent_change',sync);
-if(opts.mode!=='require'){start();}
+if(opts.mode!=='require'){sync();}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',sync);}else{sync();}
 })();
 JS;

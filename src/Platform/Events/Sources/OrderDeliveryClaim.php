@@ -94,6 +94,21 @@ final class OrderDeliveryClaim {
 				)
 			);
 		}
+		// The previous owner may release between INSERT IGNORE and the
+		// expiry CAS. Try the unique-key insert once more; an active
+		// replacement still wins and cannot be overwritten.
+		if ( 0 === $acquired ) {
+			$acquired = $db->query(
+				$db->prepare(
+					"INSERT IGNORE INTO {$db->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
+					$key,
+					$token
+				)
+			);
+		}
+		if ( false === $acquired && defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			error_log( 'tagbridge: WooCommerce lifecycle claim database operation failed.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+		}
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		return 1 === $acquired ? new self( $db, $key, $token ) : null;
 	}

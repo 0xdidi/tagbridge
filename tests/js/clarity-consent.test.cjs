@@ -3,13 +3,13 @@ const { execFileSync } = require('node:child_process');
 const { test } = require('node:test');
 const vm = require('node:vm');
 
-function harness({ api = true, granted = false } = {}) {
+function harness({ api = true, granted = false, required = false } = {}) {
     // Execute the real PHP wrapper, substituting only the WordPress encoder and SDK boundary.
     const script = execFileSync('php', ['-r', `
         function wp_json_encode($value) { return json_encode($value); }
         require 'src/Core/Privacy/ConsentCategory.php';
         require 'src/Modules/Clarity/Frontend/Enqueue.php';
-        $r = new ReflectionMethod(Tagbridge\\Modules\\Clarity\\Frontend\\Enqueue::class, 'cookieless_consent_js');
+        $r = new ReflectionMethod(Tagbridge\\Modules\\Clarity\\Frontend\\Enqueue::class, '${required ? 'require_consent_js' : 'cookieless_consent_js'}');
         echo $r->invoke(new Tagbridge\\Modules\\Clarity\\Frontend\\Enqueue(), '', 'window.clarity("identify","php-granted-hash");window.clarity("set","user_role","customer");', '');
     `], { encoding: 'utf8' });
     const events = [], handlers = {}, state = { statistics: granted, marketing: false };
@@ -42,4 +42,17 @@ test('Clarity only identifies on grant, independently manages marketing, resets 
     assert.equal(h.events.filter(args => args[0] === 'identify').length, 1);
     h.change('statistics', true);
     assert.equal(h.events.filter(args => args[0] === 'identify').length, 2);
+});
+
+
+test('Clarity Require withdraws both storage permissions and deduplicates unchanged consent commands', () => {
+    const h = harness({required:true, granted:true});
+    h.change('marketing',true);
+    h.change('statistics',false);
+    assert.equal(h.events.at(-1)[1].analytics_Storage,'denied');
+    assert.equal(h.events.at(-1)[1].ad_Storage,'denied');
+    const count = h.events.length;
+    h.handlers.DOMContentLoaded();
+    h.change('marketing',true);
+    assert.equal(h.events.length,count);
 });

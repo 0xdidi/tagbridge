@@ -21,7 +21,7 @@ function tagbridge_uninstall_cleanup_site() {
 
 	global $wpdb;
 	$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		"DELETE FROM {$wpdb->options} WHERE option_name LIKE '\_transient\_tagbridge\_%' OR option_name LIKE '\_transient\_timeout\_tagbridge\_%' OR option_name LIKE 'tagbridge\_wc\_claim\_%'"
+		"DELETE FROM {$wpdb->options} WHERE LEFT(option_name, 21) = '_transient_tagbridge_' OR LEFT(option_name, 29) = '_transient_timeout_tagbridge_' OR LEFT(option_name, 19) = 'tagbridge_wc_claim_'"
 	);
 }
 

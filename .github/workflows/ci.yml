@@ -68,8 +68,5 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install Composer dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress
-
       - name: Execute generated browser consent regression tests
         run: node --test tests/js/*.test.cjs
