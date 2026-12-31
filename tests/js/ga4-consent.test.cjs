@@ -71,3 +71,13 @@ test('GA4 only attaches stable identity after grant and clears it on revoke', ()
     h.change('statistics','deny');
     assert.ok(h.window.dataLayer.some(args => args[0] === 'set' && args[1] === 'user_id' && args[2] === null));
 });
+
+test('GA4 returning consented visitor queues consent and identity before initial page view', () => {
+    const h = harness('cookieless_until_consent', {granted:true, userId:'returning-user'});
+    const q = h.window.dataLayer;
+    const config = q.findIndex(a => a[0] === 'config');
+    const granted = q.findIndex(a => a[0] === 'consent' && a[1] === 'update' && a[2].analytics_storage === 'granted');
+    const identity = q.findIndex(a => a[0] === 'set' && a[1] === 'user_id' && a[2] === 'returning-user');
+    assert.ok(granted >= 0 && granted < identity && identity < config);
+    assert.equal(h.scripts.length, 1);
+});

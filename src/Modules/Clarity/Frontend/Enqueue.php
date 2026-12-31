@@ -208,10 +208,10 @@ final class Enqueue {
 		$mkt = wp_json_encode( ConsentCategory::MARKETING );
 
 		return "(function(){\n" . $dnt_head
-			. 'var cat=' . $cat . ',mkt=' . $mkt . ',required=' . ( $require_consent ? 'true' : 'false' ) . ',identified=false;'
+			. 'var cat=' . $cat . ',mkt=' . $mkt . ',required=' . ( $require_consent ? 'true' : 'false' ) . ',identified=false,lastConsent=null;'
 			. 'function ok(c){return typeof window.tagbridgeHasConsent==="function"&&window.tagbridgeHasConsent(c)===true;}'
 			. 'function sync(){var granted=ok(cat);if(!window.__tagbridgeClarityLoaded){if(required&&!granted){return;}window.__tagbridgeClarityLoaded=true;' . $loader . '}'
-			. 'if(!window.clarity){return;}window.clarity("consentv2",{analytics_Storage:granted?"granted":"denied",ad_Storage:ok(mkt)?"granted":"denied"});'
+			. 'if(!window.clarity){return;}var ads=(!required||granted)&&ok(mkt),state=String(granted)+":"+String(ads);if(state!==lastConsent){window.clarity("consentv2",{analytics_Storage:granted?"granted":"denied",ad_Storage:ads?"granted":"denied"});lastConsent=state;}'
 			. 'if(granted&&!identified){' . $extras . '}identified=granted;}'
 			. 'document.addEventListener(window.tagbridgeConsentEvent||"wp_listen_for_consent_change",sync);'
 			. 'sync();if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",sync);}'

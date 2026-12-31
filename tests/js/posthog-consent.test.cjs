@@ -26,3 +26,32 @@ test('PostHog consent withdrawal clears identified state and device before anony
     consent=true; handlers.wp_listen_for_consent_change({detail:{statistics:'allow'}});
     assert.equal(calls.filter(c=>c[0]==='identify').length,2);
 });
+
+test('PostHog Require clears identity and recording on withdrawal, and restores only after verified consent', () => {
+    const script = execFileSync('php',['-r',`
+        function wp_json_encode($v){return json_encode($v);}
+        require 'src/Core/Privacy/ConsentCategory.php';
+        require 'src/Modules/PostHog/Frontend/Enqueue.php';
+        $r=new ReflectionMethod(Tagbridge\\Modules\\PostHog\\Frontend\\Enqueue::class,'consent_wait_stub');
+        echo $r->invoke(new Tagbridge\\Modules\\PostHog\\Frontend\\Enqueue(),'window.posthog.init("test",{});',false,'window.posthog.identify("user");','localStorage+cookie',true);
+    `],{encoding:'utf8'});
+    const calls=[], handlers={}; let consent=false;
+    const posthog={};
+    for(const method of ['init','identify','set_config','startSessionRecording','stopSessionRecording','reset','opt_in_capturing','opt_out_capturing']) posthog[method]=(...args)=>calls.push([method,...args]);
+    const window={posthog,tagbridgeHasConsent:()=>consent};
+    const document={readyState:'loading',addEventListener:(name,fn)=>{handlers[name]=fn;}};
+    vm.runInNewContext(script,{window,document,posthog,navigator:{}});
+    assert.equal(calls.length,0);
+    consent=true; handlers.wp_listen_for_consent_change({detail:{statistics:'allow'}});
+    assert.equal(calls.filter(c=>c[0]==='init').length,1);
+    assert.equal(calls.filter(c=>c[0]==='identify').length,1);
+    consent=false; handlers.wp_listen_for_consent_change({detail:{statistics:'deny'}});
+    const stop=calls.findIndex(c=>c[0]==='stopSessionRecording');
+    const reset=calls.findIndex(c=>c[0]==='reset'&&c[1]===true);
+    const out=calls.findIndex(c=>c[0]==='opt_out_capturing');
+    assert.ok(stop>=0&&reset>stop&&out>reset);
+    consent=true; handlers.wp_listen_for_consent_change({detail:{statistics:'allow'}});
+    assert.equal(calls.filter(c=>c[0]==='init').length,1);
+    assert.equal(calls.filter(c=>c[0]==='identify').length,2);
+    assert.ok(calls.findLastIndex(c=>c[0]==='opt_in_capturing')>out);
+});

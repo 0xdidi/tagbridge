@@ -13,6 +13,12 @@ use Tagbridge\Modules\Meta\Transport;
 use Tagbridge\Modules\Plausible\Revenue;
 use Tagbridge\Platform\Delivery\Store;
 use Tagbridge\Platform\Events\Sources\OrderDeliveryClaim;
+use Tagbridge\Platform\Events\Sources\WooCommerceSource;
+use Tagbridge\Platform\Events\EventBus;
+use Tagbridge\Platform\Modules\EventSubscriberInterface;
+use Tagbridge\Core\Events\Event;
+use Tagbridge\Core\Events\Schema;
+use Tagbridge\Core\Privacy\ConsentCategory;
 use Tagbridge\Platform\Settings\GlobalSettings;
 use Tagbridge\Platform\Settings\Options;
 
@@ -130,6 +136,51 @@ try {
 	tagbridge_wc_assert( null !== $tagbridge_retry_claim, 'Claim was not released for retry.' );
 	$tagbridge_retry_claim->release();
 	$tagbridge_second_db->close();
+
+	// Real WC CRUD must preserve metadata that belongs to the caller's
+	// unsaved hook object, while independently persisting delivery receipts.
+	$tagbridge_order->update_meta_data( WooCommerceSource::ORDER_DENIED_CONSENT_META, array() );
+	$tagbridge_order->save_meta_data();
+	$tagbridge_order->update_meta_data( '_tagbridge_test_other_plugin', 'unsaved' );
+	$tagbridge_bus      = new EventBus();
+	$tagbridge_provider = new class() implements EventSubscriberInterface {
+		/**
+		 * Number of synthetic cancellations accepted.
+		 *
+		 * @var int
+		 */
+		public $attempts = 0;
+		public function id() {
+			return 'synthetic-receipt'; }
+		public function label() {
+			return 'Synthetic'; }
+		public function description() {
+			return ''; }
+		public function icon() {
+			return ''; }
+		public function category() {
+			return 'analytics'; }
+		public function consent_category() {
+			return ConsentCategory::STATISTICS; }
+		public function boot() {}
+		public function handle_event( Event $event ) {
+			++$this->attempts;
+			return Schema::ORDER_CANCELLED === $event->name();
+		}
+	};
+	$tagbridge_bus->subscribe( $tagbridge_provider );
+	$tagbridge_source = new WooCommerceSource( $tagbridge_bus );
+	$tagbridge_source->on_order_cancelled( $tagbridge_order->get_id(), $tagbridge_order );
+	$tagbridge_source->on_order_cancelled( $tagbridge_order->get_id(), $tagbridge_order );
+	$tagbridge_fresh = new \WC_Order( $tagbridge_order->get_id() );
+	$tagbridge_fresh->read_meta_data( true );
+	$tagbridge_marker = $tagbridge_fresh->get_meta( WooCommerceSource::ORDER_CANCELLED_TRACKED_META );
+	tagbridge_wc_assert( 1 === $tagbridge_provider->attempts && str_starts_with( $tagbridge_marker, 'receipts:' ), 'Real WooCommerce receipt was missing or duplicated.' );
+	tagbridge_wc_assert( 'unsaved' === $tagbridge_order->get_meta( '_tagbridge_test_other_plugin' ) && '' === $tagbridge_fresh->get_meta( '_tagbridge_test_other_plugin' ), 'Lifecycle tracking discarded or saved caller metadata.' );
+	if ( 'yes' === get_option( 'woocommerce_custom_orders_table_enabled' ) && 'yes' === get_option( 'woocommerce_custom_orders_table_data_sync_enabled' ) ) {
+		tagbridge_wc_assert( hash_equals( $tagbridge_marker, (string) get_post_meta( $tagbridge_order->get_id(), WooCommerceSource::ORDER_CANCELLED_TRACKED_META, true ) ), 'HPOS compatibility-mode receipt backfill failed.' );
+	}
+	$tagbridge_order->delete_meta_data( '_tagbridge_test_other_plugin' );
 
 	$tagbridge_order->add_product( $tagbridge_product, 1 );
 	$tagbridge_order->calculate_totals();

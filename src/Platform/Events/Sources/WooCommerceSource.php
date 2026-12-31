@@ -478,17 +478,34 @@ final class WooCommerceSource {
 	 * @return void
 	 */
 	private function dispatch_claimed_order_lifecycle( $event_name, $order, array $extra_properties, $idempotency_meta ) {
-		// Lifecycle hooks can receive distinct WC_Order objects whose cached metadata
-		// predates a previous status callback. Read the persisted metadata before
-		// checking the tracking marker or consent snapshot (HPOS and legacy stores).
+		// Do not discard dirty metadata on a WC_Order supplied by another
+		// checkout/status hook. Bypass WC_Order_Factory's object cache, then
+		// reload authoritative metadata on our independent instance.
+		if ( $order instanceof \WC_Order ) {
+			$class = get_class( $order );
+			$order = new $class( (int) $order->get_id() );
+			if ( ! $order->get_id() ) {
+				return;
+			}
+		}
 		if ( method_exists( $order, 'read_meta_data' ) ) {
 			$order->read_meta_data( true );
 		}
-
-		// Respect active pre-upgrade claims but allow an interrupted delivery to recover.
-		$marker  = '' !== $idempotency_meta ? (string) $order->get_meta( $idempotency_meta ) : '';
-		$expired = 0 === strpos( $marker, 'pending:' ) && (int) substr( $marker, 8 ) <= time() - 300;
-		if ( ! $this->bus->has_subscribers() || ( '' !== $marker && ! $expired ) ) {
+		// Legacy completed markers cannot tell us which provider accepted.
+		// Keep those terminal to avoid duplicate historical purchases. New
+		// markers store individual subscriber receipts under the same key.
+		$marker   = '' !== $idempotency_meta ? (string) $order->get_meta( $idempotency_meta ) : '';
+		$receipts = array();
+		if ( str_starts_with( $marker, 'receipts:' ) ) {
+			$decoded = json_decode( substr( $marker, 9 ), true );
+			if ( ! is_array( $decoded ) || array_filter( $decoded, 'is_string' ) !== $decoded ) {
+				return;
+			}
+			$receipts = $decoded;
+		} elseif ( '' !== $marker && ( ! str_starts_with( $marker, 'pending:' ) || (int) substr( $marker, 8 ) > time() - OrderDeliveryClaim::TTL ) ) {
+			return;
+		}
+		if ( ! array_diff( array_keys( $this->bus->subscribers() ), $receipts ) ) {
 			return;
 		}
 
@@ -508,7 +525,7 @@ final class WooCommerceSource {
 		$denied_consent = $order->get_meta( self::ORDER_DENIED_CONSENT_META );
 		$properties     = array_merge( $this->order_properties( $order ), $extra_properties );
 
-		$accepted = $this->bus->dispatch(
+		$this->bus->dispatch(
 			new Event(
 				$event_name,
 				$properties,
@@ -522,12 +539,21 @@ final class WooCommerceSource {
 					'excluded'                  => false,
 				),
 				'' !== $idempotency_meta ? self::order_event_id( $order, $event_name, (int) ( $extra_properties['refund_id'] ?? 0 ) ) : ''
-			)
+			),
+			$receipts,
+			'' !== $idempotency_meta ? function ( $subscriber_id ) use ( $order, $idempotency_meta, &$receipts ) {
+				$receipts[] = $subscriber_id;
+				$encoded    = 'receipts:' . wp_json_encode( $receipts );
+				$order->update_meta_data( $idempotency_meta, $encoded );
+				$this->save_tracking_meta( $order );
+				if ( method_exists( $order, 'read_meta_data' ) ) {
+					$order->read_meta_data( true );
+				}
+				if ( $encoded !== $order->get_meta( $idempotency_meta ) ) {
+					throw new \RuntimeException( 'Tagbridge failed to persist a delivery receipt.' );
+				}
+			} : null
 		);
-		if ( $accepted > 0 && '' !== $idempotency_meta ) {
-			$order->update_meta_data( $idempotency_meta, (string) time() );
-			$this->save_tracking_meta( $order );
-		}
 	}
 
 	/**

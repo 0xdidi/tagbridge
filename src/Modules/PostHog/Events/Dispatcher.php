@@ -297,8 +297,8 @@ final class Dispatcher {
 	 * @return void
 	 */
 	public function flush() {
-		if ( $this->client && $this->client->is_ready() ) {
-			$this->client->flush();
+		if ( $this->client && $this->client->is_ready() && ! $this->client->flush() ) {
+			$this->log( 'shutdown flush failed: ' . $this->client->last_error() );
 		}
 	}
 

@@ -106,17 +106,14 @@ final class Enqueue {
 		$reset        = $this->reset_call();
 
 		if ( Policy::CONSENT_REQUIRE === $consent_mode ) {
-			$init_js = $this->loader() . "\n" . $this->init_call( $key, $this->build_config( false ) );
+			$config                                   = $this->build_config( false );
+			$config['opt_out_persistence_by_default'] = true;
+			$init_js                                  = $this->loader() . "\n" . $this->init_call( $key, $config );
 			if ( '' !== $reset ) {
 				$init_js .= "\n" . $reset;
 			}
-			if ( PrivacyGate::has_consent( ConsentCategory::STATISTICS ) ) {
-				$identify = $this->identify_call();
-				if ( '' !== $identify ) {
-					$init_js .= "\n" . $identify;
-				}
-			}
-			$stub = $this->consent_wait_stub( $init_js, $respect_dnt );
+			$identify = PrivacyGate::has_consent( ConsentCategory::STATISTICS ) ? $this->identify_call() : '';
+			$stub     = $this->consent_wait_stub( $init_js, $respect_dnt, $identify, $config['persistence'] ?? 'localStorage+cookie', empty( $config['disable_session_recording'] ) );
 			wp_print_inline_script_tag( $stub, array( 'id' => 'tagbridge-posthog-consent' ) );
 			return;
 		}
@@ -158,25 +155,27 @@ final class Enqueue {
 	 *
 	 * @param string $init_js     PostHog loader and init JavaScript.
 	 * @param bool   $respect_dnt Whether to honor navigator.doNotTrack client-side.
+	 * @param string $identify_js Consented identity command.
+	 * @param string $persistence Original persistence mode.
+	 * @param bool   $replay Whether session recording is enabled.
 	 * @return string
 	 */
-	private function consent_wait_stub( $init_js, $respect_dnt ) {
+	private function consent_wait_stub( $init_js, $respect_dnt, $identify_js = '', $persistence = 'localStorage+cookie', $replay = false ) {
 		$dnt_guard = $respect_dnt
 			? 'if(navigator.doNotTrack==="1"||window.doNotTrack==="1"||navigator.globalPrivacyControl===true){return;}'
 			: '';
 		$category  = wp_json_encode( ConsentCategory::STATISTICS );
 
-		return '(function(){'
-			. 'var cat=' . $category . ';'
+		return '(function(){' . $dnt_guard
+			. 'var cat=' . $category . ',on=false,persistence=' . wp_json_encode( $persistence ) . ',replay=' . ( $replay ? 'true' : 'false' ) . ';'
 			. 'function hasConsent(){return typeof window.tagbridgeHasConsent==="function"&&window.tagbridgeHasConsent(cat)===true;}'
-			. 'function boot(){if(window.__tagbridgePostHogLoaded){return;}' . $dnt_guard . 'window.__tagbridgePostHogLoaded=true;' . $init_js . '}'
-			. 'if(hasConsent()){boot();}'
-			. 'document.addEventListener("DOMContentLoaded",function(){if(hasConsent()){boot();}});'
-			. 'document.addEventListener(window.tagbridgeConsentEvent||"wp_listen_for_consent_change",function(e){'
-			. 'if(!e.detail||typeof e.detail[cat]==="undefined"){return;}'
-			. 'if((hasConsent())){if(!window.__tagbridgePostHogLoaded){boot();}else if(window.posthog&&window.posthog.opt_in_capturing){window.posthog.opt_in_capturing();}}'
-			. 'else if(typeof window.tagbridgeHasConsent==="function"||e.detail[cat]==="deny"){if(window.posthog&&window.posthog.opt_out_capturing){window.posthog.opt_out_capturing();}}'
-			. '});'
+			. 'function identify(){' . $identify_js . '}'
+			. 'function sync(){var grant=hasConsent();if(grant===on){return;}on=grant;'
+			. 'if(grant){if(!window.__tagbridgePostHogLoaded){window.__tagbridgePostHogLoaded=true;' . $init_js . 'if(window.posthog&&window.posthog.opt_in_capturing){window.posthog.opt_in_capturing({captureEventName:false});}identify();return;}'
+			. 'var ph=window.posthog;if(!ph){return;}if(ph.set_config){ph.set_config({persistence:persistence});}if(ph.opt_in_capturing){ph.opt_in_capturing({captureEventName:false});}if(replay&&ph.startSessionRecording){ph.startSessionRecording();}identify();}'
+			. 'else if(window.__tagbridgePostHogLoaded){var ph=window.posthog;if(!ph){return;}if(ph.stopSessionRecording){ph.stopSessionRecording();}if(ph.set_config){ph.set_config({persistence:"memory"});}if(ph.reset){ph.reset(true);}if(ph.opt_out_capturing){ph.opt_out_capturing();}}}'
+			. 'sync();document.addEventListener("DOMContentLoaded",sync);'
+			. 'document.addEventListener(window.tagbridgeConsentEvent||"wp_listen_for_consent_change",sync);'
 			. '})();';
 	}
 

@@ -55,6 +55,13 @@ final class WooCommerceSourceTest extends TestCase {
 			 */
 			public $rows = array();
 
+			/**
+			 * Simulate release between the insert and expiry check.
+			 *
+			 * @var bool
+			 */
+			public $release_during_cas = false;
+
 			public function prepare( $sql, ...$params ) {
 				return array( $sql, $params );
 			}
@@ -71,6 +78,10 @@ final class WooCommerceSourceTest extends TestCase {
 				}
 				if ( str_starts_with( $sql, 'UPDATE ' ) ) {
 					list( $token, $key, $now ) = $params;
+					if ( $this->release_during_cas ) {
+						unset( $this->rows[ $key ] );
+						$this->release_during_cas = false;
+					}
 					if ( isset( $this->rows[ $key ] ) && (int) $this->rows[ $key ] <= $now ) {
 						$this->rows[ $key ] = $token;
 						return 1;
@@ -92,6 +103,7 @@ final class WooCommerceSourceTest extends TestCase {
 		$this->original_db = $GLOBALS['wpdb'] ?? null;
 		$GLOBALS['wpdb']   = $this->claim_db(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Unit test database double.
 		Monkey\setUp();
+		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
 		Options::flush_cache();
 		GlobalSettings::flush_cache();
 		Functions\when( 'wp_salt' )->justReturn( 'test-site-secret' );
@@ -652,5 +664,42 @@ final class WooCommerceSourceTest extends TestCase {
 		$this->assertNull( OrderDeliveryClaim::acquire( 609, 'completed', $db ) );
 		$two->release();
 		$this->assertSame( array(), $db->rows );
+	}
+	public function test_a_failed_subscriber_can_retry_without_replaying_a_successful_subscriber() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$order = $this->make_order( 711 );
+		Functions\when( 'wc_get_order' )->justReturn( $order );
+		$accepted = array();
+		$attempts = 0;
+		$bus      = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $accepted ) );
+		$provider = $this->createMock( EventSubscriberInterface::class );
+		$provider->method( 'id' )->willReturn( 'retry-provider' );
+		$provider->method( 'consent_category' )->willReturn( ConsentCategory::STATISTICS );
+		$provider->method( 'handle_event' )->willReturnCallback(
+			static function () use ( &$attempts ) {
+				++$attempts;
+				return $attempts > 1;
+			}
+		);
+		$bus->subscribe( $provider );
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 711 );
+		$source->on_order_completed( 711 );
+		$source->on_order_completed( 711 );
+		$this->assertSame( 2, $attempts );
+		$this->assertCount( 1, $accepted );
+	}
+	public function test_claim_retries_insert_if_previous_owner_releases_during_expiry_check() {
+		$db    = $GLOBALS['wpdb'];
+		$first = OrderDeliveryClaim::acquire( 712, 'completed', $db );
+		$this->assertNotNull( $first );
+		$db->release_during_cas = true;
+		$next                   = OrderDeliveryClaim::acquire( 712, 'completed', $db );
+		$this->assertNotNull( $next );
+		$first->release();
+		$this->assertNull( OrderDeliveryClaim::acquire( 712, 'completed', $db ) );
+		$next->release();
 	}
 }
