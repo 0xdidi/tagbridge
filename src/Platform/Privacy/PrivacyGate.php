@@ -83,7 +83,7 @@ JS;
 		if ( ! self::is_consent_api_active() || ! function_exists( 'wp_has_consent' ) ) {
 			return false;
 		}
-		return (bool) wp_has_consent( (string) $category );
+		return true === wp_has_consent( (string) $category );
 	}
 
 	/**
@@ -179,7 +179,7 @@ JS;
 			);
 		} else {
 			$api_active  = self::is_consent_api_active();
-			$has_consent = ( $api_active && function_exists( 'wp_has_consent' ) ) ? (bool) wp_has_consent( (string) $category ) : false;
+			$has_consent = $api_active && function_exists( 'wp_has_consent' ) && true === wp_has_consent( (string) $category );
 			$eval        = Policy::evaluate_consent(
 				GlobalSettings::consent_mode(),
 				$api_active,

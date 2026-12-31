@@ -463,6 +463,50 @@ final class WooCommerceSource {
 			return;
 		}
 
+		// The order marker alone is not atomic: independent requests can
+		// both read it before either writes. Serialize the occurrence before
+		// reading persisted privacy/marker state. Unkeyed failures remain
+		// separate events, rather than coalescing multiple attempts.
+		$claim = null;
+		if ( '' !== $idempotency_meta ) {
+			global $wpdb;
+			$claim = OrderDeliveryClaim::acquire( (int) $order->get_id(), $idempotency_meta, $wpdb );
+			if ( null === $claim ) {
+				return;
+			}
+		}
+
+		try {
+			$this->dispatch_claimed_order_lifecycle( $event_name, $order, $extra_properties, $idempotency_meta );
+		} finally {
+			if ( null !== $claim ) {
+				$claim->release();
+			}
+		}
+	}
+
+	/**
+	 * Dispatch while holding the database claim for a keyed occurrence.
+	 *
+	 * @param string              $event_name Schema event name.
+	 * @param object              $order WooCommerce order.
+	 * @param array<string,mixed> $extra_properties Extra event properties.
+	 * @param string              $idempotency_meta Lifecycle marker.
+	 * @return void
+	 * @throws \Throwable Re-thrown after releasing the tracking claim.
+	 */
+	private function dispatch_claimed_order_lifecycle( $event_name, $order, array $extra_properties, $idempotency_meta ) {
+		// Lifecycle hooks can receive distinct WC_Order objects whose cached metadata
+		// predates a previous status callback. Read the persisted metadata before
+		// checking the tracking marker or consent snapshot (HPOS and legacy stores).
+		if ( method_exists( $order, 'read_meta_data' ) ) {
+			$order->read_meta_data( true );
+		}
+
+		if ( ! $this->bus->has_subscribers() ) {
+			return;
+		}
+
 		$excluded    = '1' === (string) $order->get_meta( self::ORDER_EXCLUDED_META );
 		$customer_id = (int) $order->get_customer_id();
 		if ( ! $excluded && $customer_id > 0 && function_exists( 'get_userdata' ) ) {
@@ -476,11 +520,10 @@ final class WooCommerceSource {
 			return;
 		}
 
-		$denied_consent = $this->snapshot_denied_categories( $order );
-		$properties     = array_merge( $this->order_properties( $order ), $extra_properties );
-
 		try {
-			$accepted = $this->bus->dispatch(
+			$denied_consent = $this->snapshot_denied_categories( $order );
+			$properties     = array_merge( $this->order_properties( $order ), $extra_properties );
+			$accepted       = $this->bus->dispatch(
 				new Event(
 					$event_name,
 					$properties,
@@ -507,7 +550,7 @@ final class WooCommerceSource {
 				// the event, so a denied/unconfigured/failed delivery can
 				// be retried instead of being permanently lost.
 				$order->update_meta_data( $idempotency_meta, (string) time() );
-				$order->save();
+				$this->save_tracking_meta( $order );
 			} else {
 				$this->release_idempotency( $order, $idempotency_meta );
 			}
@@ -563,7 +606,7 @@ final class WooCommerceSource {
 		}
 
 		$order->update_meta_data( $meta_key, 'pending:' . time() );
-		$order->save();
+		$this->save_tracking_meta( $order );
 		return true;
 	}
 
@@ -583,7 +626,21 @@ final class WooCommerceSource {
 		} else {
 			$order->update_meta_data( $meta_key, '' );
 		}
-		$order->save();
+		$this->save_tracking_meta( $order );
+	}
+
+	/**
+	 * Persist tracking metadata without saving unrelated order properties.
+	 *
+	 * @param object $order WooCommerce order instance.
+	 * @return void
+	 */
+	private function save_tracking_meta( $order ) {
+		if ( method_exists( $order, 'save_meta_data' ) ) {
+			$order->save_meta_data();
+		} else {
+			$order->save();
+		}
 	}
 
 	/**

@@ -108,4 +108,20 @@ final class DispatcherTest extends TestCase {
 		$this->assertSame( '8.8.8.55', $props['$ip'] );
 		$this->assertSame( 'Mozilla/5.0 Test', $props['$raw_user_agent'] );
 	}
+
+	public function test_lifecycle_payload_omits_ambient_admin_or_gateway_session() {
+		Functions\when( 'get_option' )->justReturn(
+			array(
+				'posthog' => array( 'project_api_key' => 'phc_key_1' ),
+				'global'  => array( 'consent_mode' => Policy::CONSENT_OFF ),
+			)
+		);
+		$_SERVER['REMOTE_ADDR']     = '8.8.8.55';
+		$_SERVER['HTTP_USER_AGENT'] = 'Synthetic Gateway';
+		$props                      = ( new Dispatcher() )->prepare_properties( 'wp_customer', array( 'order_id' => 23 ), false );
+		$this->assertArrayNotHasKey( '$ip', $props );
+		$this->assertArrayNotHasKey( '$raw_user_agent', $props );
+		$this->assertArrayNotHasKey( '$session_id', $props );
+		$this->assertSame( 23, $props['order_id'] );
+	}
 }

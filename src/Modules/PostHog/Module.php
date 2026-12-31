@@ -294,10 +294,10 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$distinct_id = $this->order_distinct_id( $order );
 				} else {
 					$user_id     = (int) $event->context( 'user_id', 0 );
-					$distinct_id = $user_id > 0 ? Identity::stable_id_for_user( $user_id ) : 'wc_order_' . (int) $event->context( 'order_id', 0 );
+					$distinct_id = $user_id > 0 && ! empty( Settings::identity()['identify_logged_in'] ) ? Identity::stable_id_for_user( $user_id ) : 'wc_order_' . (int) $event->context( 'order_id', 0 );
 				}
 
-				return $this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
+				return $this->dispatcher()->capture( $event->name(), $distinct_id, $properties, false );
 		}
 		return false;
 	}
@@ -354,13 +354,13 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	private function order_distinct_id( $order ) {
 		if ( method_exists( $order, 'get_meta' ) ) {
 			$saved = (string) $order->get_meta( self::ORDER_DISTINCT_ID_META );
-			if ( '' !== $saved ) {
+			if ( '' !== $saved && ( ! empty( Settings::identity()['identify_logged_in'] ) || 0 !== strpos( $saved, 'wp_' ) ) ) {
 				return $saved;
 			}
 		}
 
 		$customer_id = method_exists( $order, 'get_customer_id' ) ? (int) $order->get_customer_id() : 0;
-		if ( $customer_id > 0 ) {
+		if ( $customer_id > 0 && ! empty( Settings::identity()['identify_logged_in'] ) ) {
 			return Identity::stable_id_for_user( $customer_id );
 		}
 
