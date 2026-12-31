@@ -86,7 +86,9 @@ try {
 	ob_start();
 	$tagbridge_wizard->render();
 	$tagbridge_html = ob_get_clean();
-	tagbridge_analytics_assert( str_contains( $tagbridge_html, 'Connect your tools' ) && str_contains( $tagbridge_html, 'module=ga4' ) && ! str_contains( $tagbridge_html, 'synthetic-ga4-secret' ), 'Configured checklist did not render securely.' );
+	tagbridge_analytics_assert( str_contains( $tagbridge_html, 'Connect your tools' ), 'Configured checklist did not render.' );
+	tagbridge_analytics_assert( str_contains( $tagbridge_html, 'page=tagbridge-integration-ga4' ) && str_contains( $tagbridge_html, 'page=tagbridge-integration-posthog' ) && ! str_contains( $tagbridge_html, 'module=ga4' ), 'Configured checklist did not use canonical integration URLs.' );
+	tagbridge_analytics_assert( ! str_contains( $tagbridge_html, 'synthetic-ga4-secret' ) && ! str_contains( $tagbridge_html, 'phc_synthetic_key' ), 'Configured checklist exposed connection credentials.' );
 	tagbridge_analytics_assert( Options::is_module_enabled( 'ga4' ) && Options::is_module_enabled( 'posthog' ) && ! Options::is_module_enabled( 'meta-capi' ), 'Tool selection enabled an unselected module.' );
 
 	$tagbridge_event = new Event(
