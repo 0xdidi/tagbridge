@@ -273,6 +273,9 @@ final class Dispatcher {
 	 * @return void
 	 */
 	public function alias( $distinct_id, $alias ) {
+		if ( ! Resolver::is_valid_anonymous_id( $alias ) || $alias === $distinct_id ) {
+			return;
+		}
 		$identity = Settings::identity();
 		if ( empty( $identity['identify_logged_in'] ) ) {
 			return;

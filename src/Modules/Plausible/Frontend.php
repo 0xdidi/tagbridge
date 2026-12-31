@@ -47,7 +47,7 @@ var initialized=false, sent=false, denied=false;
 function allowed(){
   if(denied||(config.respectDnt&&(navigator.doNotTrack==='1'||window.doNotTrack==='1'||navigator.globalPrivacyControl===true)))return false;
   if(!config.requireConsent)return true;
-  try{return typeof window.tagbridgeHasConsent==='function'?window.tagbridgeHasConsent('statistics'):typeof window.wp_has_consent==='function'&&window.wp_has_consent('statistics')===true;}catch(e){return false;}
+  try{return typeof window.tagbridgeHasConsent==='function'&&window.tagbridgeHasConsent('statistics')===true;}catch(e){return false;}
 }
 function safeUrl(){return window.location.origin+window.location.pathname;}
 function sync(){

@@ -144,7 +144,7 @@ final class Revenue {
 var sent=false, denied=false;
 function sync(){
  if(sent||denied||(c.dnt&&(navigator.doNotTrack==='1'||window.doNotTrack==='1'||navigator.globalPrivacyControl===true)))return;
- if(c.consent&&!(typeof window.tagbridgeHasConsent==='function'?window.tagbridgeHasConsent('statistics'):typeof window.wp_has_consent==='function'&&window.wp_has_consent('statistics')===true))return;
+ if(c.consent&&!(typeof window.tagbridgeHasConsent==='function'&&window.tagbridgeHasConsent('statistics')===true))return;
  sent=true;
  fetch(c.endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded','X-Tagbridge-Purchase':'1'},body:'action=tagbridge_plausible_purchase&order='+encodeURIComponent(c.order)+'&expires='+encodeURIComponent(c.expires)+'&proof='+encodeURIComponent(c.proof)}).catch(function(){});
 }

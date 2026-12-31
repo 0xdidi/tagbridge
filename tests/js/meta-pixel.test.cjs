@@ -11,7 +11,7 @@ function harness({ granted = false, dnt = '0', existing = false, config = {}, re
     const scripts = [];
     const requests = [];
     const window = {
-        wp_has_consent: () => granted,
+        tagbridgeHasConsent: () => granted,
         addEventListener(name, fn) { handlers[name] = fn; },
     };
     if (existing) window.fbq = () => { throw new Error('Existing pixel must not be touched'); };

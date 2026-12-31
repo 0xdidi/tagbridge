@@ -6,7 +6,9 @@ const vm = require('node:vm');
 function harness(mode, { granted = false, api = true, cookie = '', gpc = false } = {}) {
     const bootstrap = fs.readFileSync('src/Modules/GA4/Frontend/Enqueue.php', 'utf8').match(/<<<'JS'\n([\s\S]*?)\nJS;/)[1];
     const handlers = {}, scripts = [], window = {};
-    if (api) window.wp_has_consent = () => granted;
+    window.wp_has_consent = () => true;
+    const permissions = { statistics: granted, marketing: false };
+    if (api) window.tagbridgeHasConsent = category => permissions[category];
     const document = {
         cookie, readyState: 'loading',
         addEventListener(name, fn) { handlers[name] = fn; },
@@ -17,11 +19,15 @@ function harness(mode, { granted = false, api = true, cookie = '', gpc = false }
         src: 'https://www.googletagmanager.com/gtag/js?id=G-TEST', id: 'G-TEST',
         config: { send_page_view: true }, mode, respectDnt: true, statsCat: 'statistics', mktCat: 'marketing',
     })), { window, document, navigator: { globalPrivacyControl: gpc } });
-    return { handlers, scripts, window, change(category, val) { handlers.wp_listen_for_consent_change({detail:{[category]:val}}); } };
+    return { handlers, scripts, window, change(category, val) { permissions[category] = val === "allow"; handlers.wp_listen_for_consent_change({detail:{[category]:val}}); } };
 }
 
 test('GA4 Require does not request Google until statistics consent', () => {
-    const h = harness('require', { api:false, cookie:'wp_consent_statistics=allow' });
+    const missing = harness('require', { api:false, cookie:'wp_consent_statistics=allow' });
+    missing.handlers.DOMContentLoaded();
+    missing.change('statistics','allow');
+    assert.equal(missing.scripts.length, 0);
+    const h = harness('require');
     h.handlers.DOMContentLoaded();
     assert.equal(h.scripts.length, 0);
     h.change('marketing','allow');

@@ -202,6 +202,10 @@ final class WooCommerceSourceTest extends TestCase {
 		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
 
 		$source = new WooCommerceSource( $bus );
+		$order->update_meta_data( WooCommerceSource::ORDER_COMPLETED_TRACKED_META, 'pending:' . time() );
+		$source->on_order_completed( 101 );
+		$this->assertCount( 0, $events );
+		$order->update_meta_data( WooCommerceSource::ORDER_COMPLETED_TRACKED_META, 'pending:1' );
 		$source->on_order_completed( 101 );
 		$source->on_order_completed( 101 );
 

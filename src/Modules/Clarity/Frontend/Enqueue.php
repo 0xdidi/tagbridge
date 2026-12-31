@@ -181,13 +181,13 @@ final class Enqueue {
 
 		return "(function(){\n" . $dnt_head
 			. 'var cat=' . $cat . ';'
-			. 'function ok(){return typeof window.tagbridgeHasConsent==="function"?window.tagbridgeHasConsent(cat):typeof window.wp_has_consent==="function"&&window.wp_has_consent(cat)===true;}'
+			. 'function ok(){return typeof window.tagbridgeHasConsent==="function"&&window.tagbridgeHasConsent(cat)===true;}'
 			. 'function boot(){if(window.__tagbridgeClarityLoaded){return;}window.__tagbridgeClarityLoaded=true;' . $boot_js . 'window.clarity&&window.clarity("consent",true);}'
 			. 'if(ok()){boot();}'
 			. 'document.addEventListener("DOMContentLoaded",function(){if(ok()){boot();}});'
 			. 'document.addEventListener(window.tagbridgeConsentEvent||"wp_listen_for_consent_change",function(e){'
 			. 'if(!e.detail||typeof e.detail[cat]==="undefined"){return;}'
-			. 'if((typeof window.tagbridgeHasConsent==="function"?ok():e.detail[cat]==="allow")){if(!window.__tagbridgeClarityLoaded){boot();}else if(window.clarity){window.clarity("consent",true);}}'
+			. 'if((ok())){if(!window.__tagbridgeClarityLoaded){boot();}else if(window.clarity){window.clarity("consent",true);}}'
 			. 'else if(typeof window.tagbridgeHasConsent==="function"||e.detail[cat]==="deny"){if(window.clarity){window.clarity("consent",false);}}'
 			. '});'
 			. "\n})();";
@@ -206,7 +206,7 @@ final class Enqueue {
 
 		return "(function(){\n" . $dnt_head
 			. 'var cat=' . $cat . ';'
-			. 'function ok(){return typeof window.tagbridgeHasConsent==="function"?window.tagbridgeHasConsent(cat):typeof window.wp_has_consent==="function"&&window.wp_has_consent(cat)===true;}'
+			. 'function ok(){return typeof window.tagbridgeHasConsent==="function"&&window.tagbridgeHasConsent(cat)===true;}'
 			. $loader . "\n"
 			. 'window.clarity&&window.clarity("consent",ok());' . "\n"
 			. $extras . "\n"
@@ -214,7 +214,7 @@ final class Enqueue {
 			. 'if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",sync);}else{sync();}'
 			. 'document.addEventListener(window.tagbridgeConsentEvent||"wp_listen_for_consent_change",function(e){'
 			. 'if(!e.detail||typeof e.detail[cat]==="undefined"){return;}'
-			. 'if(window.clarity){window.clarity("consent",typeof window.tagbridgeHasConsent==="function"?ok():e.detail[cat]==="allow");}'
+			. 'if(window.clarity){window.clarity("consent",ok());}'
 			. '});'
 			. "\n})();";
 	}

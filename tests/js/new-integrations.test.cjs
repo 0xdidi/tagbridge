@@ -8,7 +8,7 @@ function harness(module, config, { granted = false, dnt = '0', response = null, 
     const handlers = {}, scripts = [], storage = new Map();
     let requests = 0;
     const window = {
-        wp_has_consent: () => granted,
+        tagbridgeHasConsent: () => granted,
         location: { origin: 'https://site.test', pathname: '/product/example', search: '?secret=123' },
         localStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
         addEventListener(name, fn) { handlers[name] = fn; },

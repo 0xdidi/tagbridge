@@ -118,7 +118,7 @@ var s=document.createElement('script');s.async=true;s.src=opts.src;document.head
 }
 if(opts.mode==='off'){start();return;}
 function state(ok){return ok?'granted':'denied';}
-function read(category){return typeof window.tagbridgeHasConsent==='function'?window.tagbridgeHasConsent(category):typeof window.wp_has_consent==='function'&&window.wp_has_consent(category)===true;}
+function read(category){return typeof window.tagbridgeHasConsent==='function'&&window.tagbridgeHasConsent(category)===true;}
 var stats=false,marketing=false;
 function values(){return {analytics_storage:state(stats),ad_storage:state(marketing),ad_user_data:state(marketing),ad_personalization:state(marketing)};}
 gtag('consent','default',values());
@@ -129,13 +129,7 @@ if(opts.mode!=='require'||stats){start();}
 function sync(){
 stats=read(opts.statsCat);marketing=read(opts.mktCat);update();
 }
-document.addEventListener(window.tagbridgeConsentEvent||'wp_listen_for_consent_change',function(e){
-if(typeof window.tagbridgeHasConsent==='function'){sync();return;}
-var d=e&&e.detail||{};
-if(d[opts.statsCat]==='allow'||d[opts.statsCat]==='deny'){stats=d[opts.statsCat]==='allow';}
-if(d[opts.mktCat]==='allow'||d[opts.mktCat]==='deny'){marketing=d[opts.mktCat]==='allow';}
-update();
-});
+document.addEventListener(window.tagbridgeConsentEvent||'wp_listen_for_consent_change',sync);
 if(opts.mode!=='require'){start();}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',sync);}else{sync();}
 })();
