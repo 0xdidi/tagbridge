@@ -98,7 +98,7 @@ final class Dispatcher {
 		$url      = add_query_arg(
 			array(
 				'measurement_id' => Settings::measurement_id(),
-				'api_secret'     => Settings::api_secret(),
+				'api_secret'     => rawurlencode( Settings::api_secret() ),
 			),
 			self::ENDPOINT
 		);
@@ -183,7 +183,7 @@ final class Dispatcher {
 		$url = add_query_arg(
 			array(
 				'measurement_id' => Settings::measurement_id(),
-				'api_secret'     => Settings::api_secret(),
+				'api_secret'     => rawurlencode( Settings::api_secret() ),
 			),
 			$debug ? self::DEBUG_ENDPOINT : self::ENDPOINT
 		);

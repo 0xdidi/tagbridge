@@ -442,6 +442,49 @@ final class WooCommerceSource {
 	 * @return void
 	 */
 	private function dispatch_order_lifecycle( $event_name, $order, array $extra_properties = array(), $idempotency_meta = '' ) {
+		if ( ! $this->bus->has_subscribers() ) {
+			return;
+		}
+
+		// The order marker alone is not atomic: independent requests can
+		// both read it before either writes. Serialize the occurrence before
+		// reading persisted privacy/marker state. Unkeyed failures remain
+		// separate events, rather than coalescing multiple attempts.
+		$claim = null;
+		if ( '' !== $idempotency_meta ) {
+			global $wpdb;
+			$claim = OrderDeliveryClaim::acquire( (int) $order->get_id(), $idempotency_meta, $wpdb );
+			if ( null === $claim ) {
+				return;
+			}
+		}
+
+		try {
+			$this->dispatch_claimed_order_lifecycle( $event_name, $order, $extra_properties, $idempotency_meta );
+		} finally {
+			if ( null !== $claim ) {
+				$claim->release();
+			}
+		}
+	}
+
+	/**
+	 * Dispatch while holding the database claim for a keyed occurrence.
+	 *
+	 * @param string              $event_name Schema event name.
+	 * @param object              $order WooCommerce order.
+	 * @param array<string,mixed> $extra_properties Extra event properties.
+	 * @param string              $idempotency_meta Lifecycle marker.
+	 * @return void
+	 */
+	private function dispatch_claimed_order_lifecycle( $event_name, $order, array $extra_properties, $idempotency_meta ) {
+		// Lifecycle hooks can receive distinct WC_Order objects whose cached metadata
+		// predates a previous status callback. Read the persisted metadata before
+		// checking the tracking marker or consent snapshot (HPOS and legacy stores).
+		if ( method_exists( $order, 'read_meta_data' ) ) {
+			$order->read_meta_data( true );
+		}
+
 		// Respect active pre-upgrade claims but allow an interrupted delivery to recover.
 		$marker  = '' !== $idempotency_meta ? (string) $order->get_meta( $idempotency_meta ) : '';
 		$expired = 0 === strpos( $marker, 'pending:' ) && (int) substr( $marker, 8 ) <= time() - 300;
@@ -483,7 +526,7 @@ final class WooCommerceSource {
 		);
 		if ( $accepted > 0 && '' !== $idempotency_meta ) {
 			$order->update_meta_data( $idempotency_meta, (string) time() );
-			$order->save();
+			$this->save_tracking_meta( $order );
 		}
 	}
 
@@ -503,6 +546,20 @@ final class WooCommerceSource {
 			wp_salt( 'auth' ) . '|site:' . get_current_blog_id(),
 			'woocommerce:' . (int) $order->get_id() . ':' . $event_name . ':' . (int) $refund_id
 		);
+	}
+
+	/**
+	 * Persist tracking metadata without saving unrelated order properties.
+	 *
+	 * @param object $order WooCommerce order instance.
+	 * @return void
+	 */
+	private function save_tracking_meta( $order ) {
+		if ( method_exists( $order, 'save_meta_data' ) ) {
+			$order->save_meta_data();
+		} else {
+			$order->save();
+		}
 	}
 
 	/**

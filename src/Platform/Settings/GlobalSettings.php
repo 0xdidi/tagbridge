@@ -49,6 +49,12 @@ final class GlobalSettings {
 		$defaults = self::defaults();
 		$merged   = array_merge( $defaults, $stored );
 
+		// Existing installations never opted into the new native banner.
+		// Fresh onboarding persists an explicit provider selection.
+		if ( ! array_key_exists( 'consent_provider', $stored ) && ! empty( Options::all() ) ) {
+			$merged['consent_provider'] = 'external';
+		}
+
 		if ( ! isset( $merged['excluded_roles'] ) || ! is_array( $merged['excluded_roles'] ) ) {
 			$merged['excluded_roles'] = array();
 		}

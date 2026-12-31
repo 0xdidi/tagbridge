@@ -94,4 +94,16 @@ final class IntercomTest extends TestCase {
 		$this->assertSame( 'completed', $claims['tagbridge_last_order_status'] );
 		$this->assertArrayNotHasKey( 'email', $claims );
 	}
+
+	public function test_messenger_signing_secret_preserves_punctuation() {
+		\Tagbridge\Platform\Settings\Options::flush_cache();
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'sanitize_text_field' )->alias(
+			static function ( $value ) {
+				return preg_replace( '/%[0-9a-fA-F]{2}/', '', strip_tags( $value ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Simulate destructive sanitization for this regression.
+			}
+		);
+		$secret = 'abc%2F<suffix>+\\xyz';
+		$this->assertSame( $secret, Settings::sanitize( array( 'secret' => $secret ) )['secret'] );
+	}
 }

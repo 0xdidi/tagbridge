@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const { test } = require('node:test');
 const vm = require('node:vm');
 
-function harness(mode, { granted = false, api = true, cookie = '', gpc = false } = {}) {
+function harness(mode, { granted = false, api = true, cookie = '', gpc = false, userId } = {}) {
     const bootstrap = fs.readFileSync('src/Modules/GA4/Frontend/Enqueue.php', 'utf8').match(/<<<'JS'\n([\s\S]*?)\nJS;/)[1];
     const handlers = {}, scripts = [], window = {};
     window.wp_has_consent = () => true;
@@ -17,7 +17,7 @@ function harness(mode, { granted = false, api = true, cookie = '', gpc = false }
     };
     vm.runInNewContext(bootstrap.replace('%s', JSON.stringify({
         src: 'https://www.googletagmanager.com/gtag/js?id=G-TEST', id: 'G-TEST',
-        config: { send_page_view: true }, mode, respectDnt: true, statsCat: 'statistics', mktCat: 'marketing',
+        config: { send_page_view: true, ...(userId ? {user_id: userId} : {}) }, mode, respectDnt: true, statsCat: 'statistics', mktCat: 'marketing',
     })), { window, document, navigator: { globalPrivacyControl: gpc } });
     return { handlers, scripts, window, change(category, val) { permissions[category] = val === "allow"; handlers.wp_listen_for_consent_change({detail:{[category]:val}}); } };
 }
@@ -49,4 +49,25 @@ test('GA4 recognizes consent provider after DOM readiness; cookieless explicitly
     assert.equal(advanced.window.dataLayer[0][2].analytics_storage,'denied');
     assert.equal(harness('off').scripts.length,1);
     assert.equal(harness('off',{gpc:true}).scripts.length,0);
+});
+
+
+test('GA4 cookieless tracking never starts with an identifier before browser grant', () => {
+    for (const api of [false, true]) {
+        const h = harness('cookieless_until_consent', {api, userId:'php-granted-hash'});
+        const config = h.window.dataLayer.find(args => args[0] === 'config');
+        assert.ok(config);
+        assert.equal(config[2].user_id, undefined);
+        h.handlers.DOMContentLoaded();
+        assert.equal(h.window.dataLayer.some(args => args[0] === 'set' && args[1] === 'user_id' && args[2] === 'php-granted-hash'), false);
+    }
+});
+
+test('GA4 only attaches stable identity after grant and clears it on revoke', () => {
+    const h = harness('cookieless_until_consent', {userId:'php-granted-hash'});
+    h.handlers.DOMContentLoaded();
+    h.change('statistics','allow');
+    assert.ok(h.window.dataLayer.some(args => args[0] === 'set' && args[1] === 'user_id' && args[2] === 'php-granted-hash'));
+    h.change('statistics','deny');
+    assert.ok(h.window.dataLayer.some(args => args[0] === 'set' && args[1] === 'user_id' && args[2] === null));
 });

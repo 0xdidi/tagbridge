@@ -94,3 +94,16 @@ function tagbridge_boot() {
 	\Tagbridge\Platform\Plugin::instance()->init();
 }
 add_action( 'plugins_loaded', 'tagbridge_boot' );
+
+/**
+ * Declare WooCommerce features before the store initializes.
+ *
+ * @return void
+ */
+function tagbridge_declare_woocommerce_compatibility() {
+	if ( class_exists( \Automattic\WooCommerce\Utilities\FeaturesUtil::class ) ) {
+		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', TAGBRIDGE_FILE, true );
+		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', TAGBRIDGE_FILE, true );
+	}
+}
+add_action( 'before_woocommerce_init', 'tagbridge_declare_woocommerce_compatibility' );

@@ -18,6 +18,7 @@ use Tagbridge\Modules\Webhooks\Module;
 use Tagbridge\Modules\Webhooks\Queue;
 use Tagbridge\Modules\Webhooks\Settings;
 use Tagbridge\Platform\Settings\Options;
+use Tagbridge\Platform\Settings\GlobalSettings;
 
 #[CoversClass( Module::class )]
 #[CoversClass( Settings::class )]
@@ -29,6 +30,7 @@ final class WebhooksTest extends TestCase {
 		Monkey\setUp();
 		Options::flush_cache();
 		Settings::flush_cache();
+		GlobalSettings::flush_cache();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'wp_unslash' )->returnArg();
 		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
@@ -43,6 +45,7 @@ final class WebhooksTest extends TestCase {
 	protected function tearDown(): void {
 		Options::flush_cache();
 		Settings::flush_cache();
+		GlobalSettings::flush_cache();
 		Monkey\tearDown();
 		parent::tearDown();
 	}
@@ -247,5 +250,54 @@ final class WebhooksTest extends TestCase {
 			)
 		);
 		$this->assertSame( '', $cleared['secret'] );
+	}
+
+	public function test_native_provider_queued_webhooks_are_not_rejected_for_missing_consent_api() {
+		Functions\when( 'get_option' )->alias(
+			static function ( $key ) {
+				return Options::OPTION_KEY === $key ? array(
+					'modules'  => array( 'webhooks' => true ),
+					'webhooks' => array( 'endpoint_url' => 'https://example.test/hook' ),
+					'global'   => array(
+						'consent_mode'     => 'require',
+						'consent_provider' => 'native',
+					),
+				) : '';
+			}
+		);
+		Functions\when( 'wp_salt' )->justReturn( 'synthetic-salt' );
+		\Brain\Monkey\Filters\expectApplied( 'tagbridge_consent_api_active' )->andReturn( false );
+		$row = array(
+			'event_name'  => Schema::ORDER_COMPLETED,
+			'fingerprint' => Queue::fingerprint(),
+		);
+		$this->assertTrue( Queue::can_send( $row ) );
+	}
+
+	public function test_external_provider_removal_invalidates_pending_webhooks_even_when_consent_api_remains() {
+		Functions\when( 'get_option' )->alias(
+			static function ( $key ) {
+				return Options::OPTION_KEY === $key ? array(
+					'modules'  => array( 'webhooks' => true ),
+					'webhooks' => array( 'endpoint_url' => 'https://example.test/hook' ),
+					'global'   => array(
+						'consent_mode'     => 'require',
+						'consent_provider' => 'external',
+					),
+				) : '';
+			}
+		);
+		Functions\when( 'wp_salt' )->justReturn( 'synthetic-salt' );
+		\Brain\Monkey\Filters\expectApplied( 'tagbridge_consent_api_active' )->andReturn( true );
+		Functions\when( 'wp_has_consent' )->justReturn( true );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
+		$row = array(
+			'event_name'  => Schema::ORDER_COMPLETED,
+			'fingerprint' => Queue::fingerprint(),
+		);
+		$this->assertTrue( Queue::can_send( $row ) );
+		Functions\when( 'wp_get_consent_type' )->justReturn( false );
+		$this->assertFalse( Queue::can_send( $row ) );
+		$this->assertNotSame( $row['fingerprint'], Queue::fingerprint() );
 	}
 }

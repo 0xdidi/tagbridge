@@ -117,13 +117,18 @@ gtag('config',opts.id,opts.config);
 var s=document.createElement('script');s.async=true;s.src=opts.src;document.head.appendChild(s);
 }
 if(opts.mode==='off'){start();return;}
+// PHP may know the user before the browser knows the consent decision.
+var userId=opts.config.user_id,identified=false;
+delete opts.config.user_id;
 function state(ok){return ok?'granted':'denied';}
 function read(category){return typeof window.tagbridgeHasConsent==='function'&&window.tagbridgeHasConsent(category)===true;}
 var stats=false,marketing=false;
 function values(){return {analytics_storage:state(stats),ad_storage:state(marketing),ad_user_data:state(marketing),ad_personalization:state(marketing)};}
 gtag('consent','default',values());
 function update(){
+if(!stats&&identified){gtag('set','user_id',null);identified=false;}
 gtag('consent','update',values());
+if(stats&&userId!=null&&!identified){gtag('set','user_id',userId);identified=true;}
 if(opts.mode!=='require'||stats){start();}
 }
 function sync(){

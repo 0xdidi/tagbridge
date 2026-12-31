@@ -12,6 +12,7 @@ use Tagbridge\Modules\Meta\Queue;
 use Tagbridge\Modules\Meta\Transport;
 use Tagbridge\Modules\Plausible\Revenue;
 use Tagbridge\Platform\Delivery\Store;
+use Tagbridge\Platform\Events\Sources\OrderDeliveryClaim;
 use Tagbridge\Platform\Settings\GlobalSettings;
 use Tagbridge\Platform\Settings\Options;
 
@@ -108,6 +109,28 @@ try {
 
 	$tagbridge_order = wc_create_order();
 	tagbridge_wc_assert( $tagbridge_order instanceof \WC_Order, 'Could not create order.' );
+
+	// Competing claims must use two real database connections, independent of
+	// WooCommerce's HPOS/legacy object caches.
+	global $wpdb;
+	$tagbridge_second_db          = new \wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+	$tagbridge_second_db->options = $wpdb->options;
+	$tagbridge_first_claim        = OrderDeliveryClaim::acquire( $tagbridge_order->get_id(), 'integration_claim', $wpdb );
+	tagbridge_wc_assert( null !== $tagbridge_first_claim, 'Unable to acquire first lifecycle claim.' );
+	try {
+		$tagbridge_competitor = OrderDeliveryClaim::acquire( $tagbridge_order->get_id(), 'integration_claim', $tagbridge_second_db );
+		if ( null !== $tagbridge_competitor ) {
+			$tagbridge_competitor->release();
+			throw new \RuntimeException( 'Competing database connection acquired an active lifecycle claim.' );
+		}
+	} finally {
+		$tagbridge_first_claim->release();
+	}
+	$tagbridge_retry_claim = OrderDeliveryClaim::acquire( $tagbridge_order->get_id(), 'integration_claim', $tagbridge_second_db );
+	tagbridge_wc_assert( null !== $tagbridge_retry_claim, 'Claim was not released for retry.' );
+	$tagbridge_retry_claim->release();
+	$tagbridge_second_db->close();
+
 	$tagbridge_order->add_product( $tagbridge_product, 1 );
 	$tagbridge_order->calculate_totals();
 	Revenue::checkout( $tagbridge_order );

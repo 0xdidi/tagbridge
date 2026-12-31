@@ -70,7 +70,7 @@ final class Queue {
 				array(
 					Settings::all(),
 					GlobalSettings::all(),
-					PrivacyGate::is_consent_api_active(),
+					PrivacyGate::consent_provider(),
 					(string) get_option( self::EPOCH_KEY, '' ),
 				)
 			),
@@ -172,7 +172,7 @@ final class Queue {
 		if ( ! Options::is_module_enabled( Module::ID ) || ! Settings::is_configured() || ! Settings::is_event_enabled( $row['event_name'] ) ) {
 			return false;
 		}
-		if ( Policy::CONSENT_OFF !== GlobalSettings::consent_mode() && ! PrivacyGate::is_consent_api_active() ) {
+		if ( Policy::CONSENT_OFF !== GlobalSettings::consent_mode() && ! PrivacyGate::has_consent_provider() ) {
 			return false;
 		}
 		return hash_equals( (string) $row['fingerprint'], self::fingerprint() );

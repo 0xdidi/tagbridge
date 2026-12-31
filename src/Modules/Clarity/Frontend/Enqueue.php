@@ -88,7 +88,7 @@ final class Enqueue {
 		$extras = $this->extra_calls( $consent_mode );
 
 		if ( Policy::CONSENT_REQUIRE === $consent_mode ) {
-			$js = $this->require_consent_js( $loader . "\n" . $extras, $dnt_head );
+			$js = $this->require_consent_js( $loader, $extras, $dnt_head );
 			wp_print_inline_script_tag( $js, array( 'id' => 'tagbridge-clarity-consent' ) );
 			return;
 		}
@@ -172,29 +172,17 @@ final class Enqueue {
 	/**
 	 * Cache-safe Require Consent wrapper for Clarity.
 	 *
-	 * @param string $boot_js  Loader + tags JS.
+	 * @param string $loader   Clarity loader snippet.
+	 * @param string $extras   Optional identify/set calls.
 	 * @param string $dnt_head Optional DNT guard.
 	 * @return string
 	 */
-	private function require_consent_js( $boot_js, $dnt_head ) {
-		$cat = wp_json_encode( ConsentCategory::STATISTICS );
-
-		return "(function(){\n" . $dnt_head
-			. 'var cat=' . $cat . ';'
-			. 'function ok(){return typeof window.tagbridgeHasConsent==="function"&&window.tagbridgeHasConsent(cat)===true;}'
-			. 'function boot(){if(window.__tagbridgeClarityLoaded){return;}window.__tagbridgeClarityLoaded=true;' . $boot_js . 'window.clarity&&window.clarity("consent",true);}'
-			. 'if(ok()){boot();}'
-			. 'document.addEventListener("DOMContentLoaded",function(){if(ok()){boot();}});'
-			. 'document.addEventListener(window.tagbridgeConsentEvent||"wp_listen_for_consent_change",function(e){'
-			. 'if(!e.detail||typeof e.detail[cat]==="undefined"){return;}'
-			. 'if((ok())){if(!window.__tagbridgeClarityLoaded){boot();}else if(window.clarity){window.clarity("consent",true);}}'
-			. 'else if(typeof window.tagbridgeHasConsent==="function"||e.detail[cat]==="deny"){if(window.clarity){window.clarity("consent",false);}}'
-			. '});'
-			. "\n})();";
+	private function require_consent_js( $loader, $extras, $dnt_head ) {
+		return $this->consent_js( $loader, $extras, $dnt_head, true );
 	}
 
 	/**
-	 * Cache-safe Cookieless-until-consent wrapper using clarity("consent", bool).
+	 * Cache-safe Cookieless-until-consent wrapper.
 	 *
 	 * @param string $loader   Clarity loader snippet.
 	 * @param string $extras   Optional identify/set calls.
@@ -202,20 +190,31 @@ final class Enqueue {
 	 * @return string
 	 */
 	private function cookieless_consent_js( $loader, $extras, $dnt_head ) {
+		return $this->consent_js( $loader, $extras, $dnt_head, false );
+	}
+
+	/**
+	 * Resolve analytics/marketing independently in the browser. Never queue
+	 * identifiers or personalized tags before verified statistics consent.
+	 *
+	 * @param string $loader   Clarity loader snippet.
+	 * @param string $extras   Optional identify/set calls.
+	 * @param string $dnt_head Optional DNT guard.
+	 * @param bool   $require_consent  Delay the SDK itself until statistics consent.
+	 * @return string
+	 */
+	private function consent_js( $loader, $extras, $dnt_head, $require_consent ) {
 		$cat = wp_json_encode( ConsentCategory::STATISTICS );
+		$mkt = wp_json_encode( ConsentCategory::MARKETING );
 
 		return "(function(){\n" . $dnt_head
-			. 'var cat=' . $cat . ';'
-			. 'function ok(){return typeof window.tagbridgeHasConsent==="function"&&window.tagbridgeHasConsent(cat)===true;}'
-			. $loader . "\n"
-			. 'window.clarity&&window.clarity("consent",ok());' . "\n"
-			. $extras . "\n"
-			. 'function sync(){window.clarity&&window.clarity("consent",ok());}'
-			. 'if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",sync);}else{sync();}'
-			. 'document.addEventListener(window.tagbridgeConsentEvent||"wp_listen_for_consent_change",function(e){'
-			. 'if(!e.detail||typeof e.detail[cat]==="undefined"){return;}'
-			. 'if(window.clarity){window.clarity("consent",ok());}'
-			. '});'
+			. 'var cat=' . $cat . ',mkt=' . $mkt . ',required=' . ( $require_consent ? 'true' : 'false' ) . ',identified=false;'
+			. 'function ok(c){return typeof window.tagbridgeHasConsent==="function"&&window.tagbridgeHasConsent(c)===true;}'
+			. 'function sync(){var granted=ok(cat);if(!window.__tagbridgeClarityLoaded){if(required&&!granted){return;}window.__tagbridgeClarityLoaded=true;' . $loader . '}'
+			. 'if(!window.clarity){return;}window.clarity("consentv2",{analytics_Storage:granted?"granted":"denied",ad_Storage:ok(mkt)?"granted":"denied"});'
+			. 'if(granted&&!identified){' . $extras . '}identified=granted;}'
+			. 'document.addEventListener(window.tagbridgeConsentEvent||"wp_listen_for_consent_change",sync);'
+			. 'sync();if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",sync);}'
 			. "\n})();";
 	}
 }

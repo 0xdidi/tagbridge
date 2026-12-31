@@ -211,10 +211,11 @@ final class Enqueue {
 function hasConsent(){return typeof window.tagbridgeHasConsent==='function'&&window.tagbridgeHasConsent(o.category)===true;}
 var on=hasConsent();
 if(on){c.persistence=o.persistence;if(o.replay){c.disable_session_recording=false;}}
-posthog.init(k,c);%s
+function identify(){%s}
+posthog.init(k,c);identify();
 function apply(v){if(v===on){return;}on=v;
-if(v){if(window.posthog&&window.posthog.set_config){window.posthog.set_config({persistence:o.persistence});}if(o.replay&&window.posthog&&window.posthog.startSessionRecording){window.posthog.startSessionRecording();}if(window.posthog&&window.posthog.opt_in_capturing){window.posthog.opt_in_capturing();}}
-else{if(window.posthog&&window.posthog.stopSessionRecording){window.posthog.stopSessionRecording();}if(window.posthog&&window.posthog.set_config){window.posthog.set_config({persistence:'memory'});}}}
+if(v){if(window.posthog&&window.posthog.set_config){window.posthog.set_config({persistence:o.persistence});}if(o.replay&&window.posthog&&window.posthog.startSessionRecording){window.posthog.startSessionRecording();}if(window.posthog&&window.posthog.opt_in_capturing){window.posthog.opt_in_capturing();}identify();}
+else{if(window.posthog&&window.posthog.stopSessionRecording){window.posthog.stopSessionRecording();}if(window.posthog&&window.posthog.set_config){window.posthog.set_config({persistence:'memory'});}if(window.posthog&&window.posthog.reset){window.posthog.reset(true);}}}
 document.addEventListener(window.tagbridgeConsentEvent||'wp_listen_for_consent_change',function(e){if(typeof window.tagbridgeHasConsent==='function'){apply(hasConsent());return;}var d=e&&e.detail||{};if(d[o.category]==='allow'){apply(hasConsent());}else if(d[o.category]==='deny'){apply(false);}});
 function check(){if(typeof window.tagbridgeHasConsent==='function'||typeof window.wp_has_consent==='function'){apply(hasConsent());}}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',check);}else{check();}

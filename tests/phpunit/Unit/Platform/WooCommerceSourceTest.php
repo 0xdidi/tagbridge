@@ -18,6 +18,7 @@ use Tagbridge\Core\Privacy\ConsentCategory;
 use Tagbridge\Core\Privacy\Policy;
 use Tagbridge\Platform\Events\EventBus;
 use Tagbridge\Platform\Events\Sources\WooCommerceSource;
+use Tagbridge\Platform\Events\Sources\OrderDeliveryClaim;
 use Tagbridge\Platform\Modules\EventSubscriberInterface;
 use Tagbridge\Platform\Settings\GlobalSettings;
 use Tagbridge\Platform\Settings\Options;
@@ -25,8 +26,71 @@ use Tagbridge\Platform\Settings\Options;
 #[CoversClass( WooCommerceSource::class )]
 final class WooCommerceSourceTest extends TestCase {
 
+	/**
+	 * Previously registered database connection.
+	 *
+	 * @var object|null
+	 */
+	private $original_db;
+
+	/**
+	 * Shared in-memory claim table: actual SQL is also exercised in the
+	 * disposable database integration test.
+	 *
+	 * @return object
+	 */
+	private function claim_db() {
+		return new class() {
+			/**
+			 * Site options table.
+			 *
+			 * @var string
+			 */
+			public $options = 'wp_options';
+
+			/**
+			 * Synthetic persistent claims.
+			 *
+			 * @var array
+			 */
+			public $rows = array();
+
+			public function prepare( $sql, ...$params ) {
+				return array( $sql, $params );
+			}
+
+			public function query( $prepared ) {
+				list( $sql, $params ) = $prepared;
+				if ( str_starts_with( $sql, 'INSERT IGNORE ' ) ) {
+					list( $key, $token ) = $params;
+					if ( isset( $this->rows[ $key ] ) ) {
+						return 0;
+					}
+					$this->rows[ $key ] = $token;
+					return 1;
+				}
+				if ( str_starts_with( $sql, 'UPDATE ' ) ) {
+					list( $token, $key, $now ) = $params;
+					if ( isset( $this->rows[ $key ] ) && (int) $this->rows[ $key ] <= $now ) {
+						$this->rows[ $key ] = $token;
+						return 1;
+					}
+					return 0;
+				}
+				list( $key, $token ) = $params;
+				if ( ( $this->rows[ $key ] ?? null ) === $token ) {
+					unset( $this->rows[ $key ] );
+					return 1;
+				}
+				return 0;
+			}
+		};
+	}
+
 	protected function setUp(): void {
 		parent::setUp();
+		$this->original_db = $GLOBALS['wpdb'] ?? null;
+		$GLOBALS['wpdb']   = $this->claim_db(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Unit test database double.
 		Monkey\setUp();
 		Options::flush_cache();
 		GlobalSettings::flush_cache();
@@ -38,6 +102,7 @@ final class WooCommerceSourceTest extends TestCase {
 		Options::flush_cache();
 		GlobalSettings::flush_cache();
 		Monkey\tearDown();
+		$GLOBALS['wpdb'] = $this->original_db; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Unit test database double.
 		parent::tearDown();
 	}
 
@@ -87,6 +152,18 @@ final class WooCommerceSourceTest extends TestCase {
 			 */
 			public $saves = 0;
 
+			/**
+			 * Shared persisted metadata for independent instances.
+			 *
+			 * @var array|null
+			 */
+			public $shared_meta = null;
+
+			public function read_meta_data( $force = false ) {
+				if ( $force && is_array( $this->shared_meta ) ) {
+					$this->meta = $this->shared_meta; }
+			}
+
 			public function __construct( $id, $customer_id, $total, array $meta ) {
 				$this->id          = $id;
 				$this->customer_id = $customer_id;
@@ -124,6 +201,8 @@ final class WooCommerceSourceTest extends TestCase {
 
 			public function save() {
 				++$this->saves;
+				if ( is_array( $this->shared_meta ) ) {
+					$this->shared_meta = $this->meta; }
 			}
 		};
 	}
@@ -517,5 +596,61 @@ final class WooCommerceSourceTest extends TestCase {
 		Functions\when( 'get_current_blog_id' )->justReturn( 2 );
 		$source->on_order_completed( 701, $this->make_order( 701 ) );
 		$this->assertNotSame( $events[0]->id(), $events[4]->id() );
+	}
+	public function test_independent_stale_order_instances_do_not_duplicate_completed_delivery() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$shared           = array();
+		$one              = $this->make_order( 607 );
+		$two              = $this->make_order( 607 );
+		$one->shared_meta = &$shared;
+		$two->shared_meta = &$shared;
+		$order            = $one;
+		Functions\when( 'wc_get_order' )->alias(
+			static function () use ( &$order ) {
+				return $order;
+			}
+		);
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 607 );
+		$order = $two;
+		$source->on_order_completed( 607 );
+		$this->assertCount( 1, $events );
+	}
+
+	public function test_keyed_lifecycle_callback_waits_for_claim_owner_and_retries_after_release() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$order  = $this->make_order( 608 );
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$source = new WooCommerceSource( $bus );
+		$claim  = OrderDeliveryClaim::acquire( 608, WooCommerceSource::ORDER_COMPLETED_TRACKED_META, $GLOBALS['wpdb'] );
+		$this->assertNotNull( $claim );
+		$source->on_order_completed( 608, $order );
+		$this->assertCount( 0, $events );
+		$claim->release();
+		$source->on_order_completed( 608, $order );
+		$this->assertCount( 1, $events );
+		$this->assertSame( array(), $GLOBALS['wpdb']->rows );
+	}
+
+	public function test_expired_claim_can_be_replaced_and_old_release_cannot_remove_it() {
+		$db  = $GLOBALS['wpdb'];
+		$one = OrderDeliveryClaim::acquire( 609, 'completed', $db );
+		$this->assertNotNull( $one );
+		$this->assertNull( OrderDeliveryClaim::acquire( 609, 'completed', $db ) );
+		$key              = array_key_first( $db->rows );
+		$db->rows[ $key ] = '1:' . explode( ':', $db->rows[ $key ] )[1];
+		$two              = OrderDeliveryClaim::acquire( 609, 'completed', $db );
+		$this->assertNotNull( $two );
+		$one->release();
+		$this->assertNull( OrderDeliveryClaim::acquire( 609, 'completed', $db ) );
+		$two->release();
+		$this->assertSame( array(), $db->rows );
 	}
 }

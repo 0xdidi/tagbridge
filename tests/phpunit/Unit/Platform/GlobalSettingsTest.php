@@ -138,4 +138,15 @@ final class GlobalSettingsTest extends TestCase {
 		$this->assertSame( array( 'project_api_key' => 'phc_existing' ), $saved_option['value']['posthog'] );
 		$this->assertSame( array( 'administrator' ), $saved_option['value']['global']['excluded_roles'] );
 	}
+
+	public function test_legacy_saved_privacy_settings_do_not_activate_native_banner() {
+		Functions\when( 'get_option' )->justReturn(
+			array(
+				'global'  => array( 'consent_mode' => Policy::CONSENT_REQUIRE ),
+				'posthog' => array( 'project_api_key' => 'phc_existing' ),
+			)
+		);
+		$this->assertSame( 'external', GlobalSettings::all()['consent_provider'] );
+		$this->assertSame( Policy::CONSENT_REQUIRE, GlobalSettings::consent_mode() );
+	}
 }

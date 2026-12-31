@@ -56,7 +56,10 @@ final class Settings {
 		if ( ! empty( $raw['clear_secret'] ) ) {
 			$config['secret'] = '';
 		} elseif ( is_string( $raw['secret'] ?? null ) && '' !== trim( $raw['secret'] ) ) {
-			$config['secret'] = trim( sanitize_text_field( $raw['secret'] ) );
+			$secret = trim( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $raw['secret'] ) );
+			if ( '' !== $secret ) {
+				$config['secret'] = $secret;
+			}
 		}
 		if ( isset( $raw['tracking_present'] ) ) {
 			foreach ( array( 'guests', 'identified', 'account_pages', 'woo_context' ) as $flag ) {
