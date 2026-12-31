@@ -444,7 +444,7 @@ final class WooCommerceSource {
 	private function dispatch_order_lifecycle( $event_name, $order, array $extra_properties = array(), $idempotency_meta = '' ) {
 		// Respect active pre-upgrade claims but allow an interrupted delivery to recover.
 		$marker  = '' !== $idempotency_meta ? (string) $order->get_meta( $idempotency_meta ) : '';
-		$expired = str_starts_with( $marker, 'pending:' ) && (int) substr( $marker, 8 ) <= time() - 300;
+		$expired = 0 === strpos( $marker, 'pending:' ) && (int) substr( $marker, 8 ) <= time() - 300;
 		if ( ! $this->bus->has_subscribers() || ( '' !== $marker && ! $expired ) ) {
 			return;
 		}

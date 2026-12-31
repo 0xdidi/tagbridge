@@ -188,7 +188,7 @@ final class Notices {
 		$current_page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$current_module = isset( $_GET['module'] ) ? sanitize_key( wp_unslash( $_GET['module'] ) ) : '';
-		if ( str_starts_with( $current_page, SettingsPage::MODULE_PAGE_PREFIX ) ) {
+		if ( 0 === strpos( $current_page, SettingsPage::MODULE_PAGE_PREFIX ) ) {
 			$current_module = substr( $current_page, strlen( SettingsPage::MODULE_PAGE_PREFIX ) );
 			$current_page   = SettingsPage::SLUG;
 		}

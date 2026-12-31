@@ -66,7 +66,7 @@ final class Settings {
 	 * @return bool
 	 */
 	public static function relative_path( $path ) {
-		return is_string( $path ) && strlen( $path ) <= 255 && 1 === preg_match( '#^/[A-Za-z0-9][A-Za-z0-9/_.-]*$#D', $path ) && ! str_contains( $path, '//' ) && ! str_contains( $path, '..' );
+		return is_string( $path ) && strlen( $path ) <= 255 && 1 === preg_match( '#^/[A-Za-z0-9][A-Za-z0-9/_.-]*$#D', $path ) && false === strpos( $path, '//' ) && false === strpos( $path, '..' );
 	}
 
 	/**
@@ -76,7 +76,7 @@ final class Settings {
 	 * @return bool
 	 */
 	public static function valid_script( $url ) {
-		return is_string( $url ) && ( 1 === preg_match( '#^https://plausible\.io/js/pa-[A-Za-z0-9_-]{1,200}\.js$#D', $url ) || ( self::relative_path( $url ) && str_ends_with( $url, '.js' ) ) );
+		return is_string( $url ) && ( 1 === preg_match( '#^https://plausible\.io/js/pa-[A-Za-z0-9_-]{1,200}\.js$#D', $url ) || ( self::relative_path( $url ) && '.js' === substr( $url, -3 ) ) );
 	}
 
 	/**
@@ -97,7 +97,7 @@ final class Settings {
 	 * @return bool
 	 */
 	public static function valid_domain( $domain ) {
-		return is_string( $domain ) && strlen( $domain ) <= 253 && 1 === preg_match( '/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/iD', $domain ) && ! str_contains( $domain, '..' );
+		return is_string( $domain ) && strlen( $domain ) <= 253 && 1 === preg_match( '/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/iD', $domain ) && false === strpos( $domain, '..' );
 	}
 
 	/**

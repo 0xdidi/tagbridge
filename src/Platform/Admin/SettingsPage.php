@@ -212,7 +212,7 @@ final class SettingsPage {
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only navigation.
 		$page = isset( $_GET['page'] ) && is_string( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
-		if ( str_starts_with( $page, self::MODULE_PAGE_PREFIX ) ) {
+		if ( 0 === strpos( $page, self::MODULE_PAGE_PREFIX ) ) {
 			$id = substr( $page, strlen( self::MODULE_PAGE_PREFIX ) );
 			return $this->registry->is_enabled( $id ) ? $page : self::SLUG;
 		}

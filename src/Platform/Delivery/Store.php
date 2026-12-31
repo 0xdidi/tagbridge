@@ -111,11 +111,10 @@ final class Store {
 			return false;
 		}
 		global $wpdb;
-		$table = self::table();
 
 		// Bound queue growth without evicting pending deliveries. The soft cap
 		// may be briefly exceeded by simultaneous producers.
-		$count = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE destination = %s", $destination ) );
+		$count = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}tagbridge_outbox WHERE destination = %s", $destination ) );
 		if ( null === $count ) {
 			return false;
 		}
@@ -123,7 +122,7 @@ final class Store {
 			// Prefer delivery capacity to keeping old terminal receipts.
 			$removed = $wpdb->query(
 				$wpdb->prepare(
-					"DELETE FROM {$table} WHERE destination = %s AND status IN ('accepted','failed','skipped') ORDER BY updated_at ASC,id ASC LIMIT 100",
+					"DELETE FROM {$wpdb->prefix}tagbridge_outbox WHERE destination = %s AND status IN ('accepted','failed','skipped') ORDER BY updated_at ASC,id ASC LIMIT 100",
 					$destination
 				)
 			);
@@ -134,7 +133,7 @@ final class Store {
 
 		$result = $wpdb->query(
 			$wpdb->prepare(
-				"INSERT INTO {$table}
+				"INSERT INTO {$wpdb->prefix}tagbridge_outbox
 				(destination,event_id,event_name,payload,fingerprint,status,available_at,created_at,updated_at)
 				VALUES (%s,%s,%s,%s,%s,'queued',%d,%d,%d)
 				ON DUPLICATE KEY UPDATE id = id",
@@ -164,12 +163,11 @@ final class Store {
 			return null;
 		}
 		global $wpdb;
-		$table = self::table();
 		$token = Event::generate_id();
 
 		$claimed = $wpdb->query(
 			$wpdb->prepare(
-				"UPDATE {$table}
+				"UPDATE {$wpdb->prefix}tagbridge_outbox
 				SET status = 'processing', attempts = attempts + 1, lease_token = %s,
 				    lease_until = %d, updated_at = %d
 				WHERE destination = %s AND created_at > %d AND attempts < %d
@@ -189,7 +187,7 @@ final class Store {
 		if ( 1 !== $claimed ) {
 			return null;
 		}
-		return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE destination = %s AND lease_token = %s", $destination, $token ), ARRAY_A );
+		return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}tagbridge_outbox WHERE destination = %s AND lease_token = %s", $destination, $token ), ARRAY_A );
 	}
 
 	/**
@@ -207,18 +205,19 @@ final class Store {
 			return false;
 		}
 		global $wpdb;
-		$table   = self::table();
-		$erasure = 'queued' === $status ? '' : ", payload = '', fingerprint = ''";
-
 		$result = $wpdb->query(
 			$wpdb->prepare(
-				"UPDATE {$table} SET status = %s, http_code = %d, available_at = %d, updated_at = %d,
-				lease_until = 0, lease_token = '' {$erasure}
+				"UPDATE {$wpdb->prefix}tagbridge_outbox SET status = %s, http_code = %d, available_at = %d, updated_at = %d,
+				lease_until = 0, lease_token = '',
+				payload = CASE WHEN %s = 'queued' THEN payload ELSE '' END,
+				fingerprint = CASE WHEN %s = 'queued' THEN fingerprint ELSE '' END
 				WHERE id = %d AND status = 'processing' AND lease_token = %s",
 				$status,
 				$code,
 				$available_at,
 				$now,
+				$status,
+				$status,
 				(int) $row['id'],
 				$row['lease_token']
 			)
@@ -239,10 +238,9 @@ final class Store {
 			return;
 		}
 		global $wpdb;
-		$table = self::table();
 		$wpdb->query(
 			$wpdb->prepare(
-				"UPDATE {$table} SET status = 'failed', payload = '', fingerprint = '', lease_token = '', lease_until = 0, updated_at = %d
+				"UPDATE {$wpdb->prefix}tagbridge_outbox SET status = 'failed', payload = '', fingerprint = '', lease_token = '', lease_until = 0, updated_at = %d
 				WHERE destination = %s AND status IN ('queued','processing') AND (status = 'queued' OR lease_until <= %d)
 				AND (created_at <= %d OR attempts >= %d OR (status = 'processing' AND %d = 0))",
 				$now,
@@ -255,7 +253,7 @@ final class Store {
 		);
 		$wpdb->query(
 			$wpdb->prepare(
-				"DELETE FROM {$table} WHERE destination = %s AND status IN ('accepted','failed','skipped') AND updated_at <= %d",
+				"DELETE FROM {$wpdb->prefix}tagbridge_outbox WHERE destination = %s AND status IN ('accepted','failed','skipped') AND updated_at <= %d",
 				$destination,
 				$now - self::RECEIPT_AGE
 			)
@@ -274,10 +272,9 @@ final class Store {
 			return;
 		}
 		global $wpdb;
-		$table = self::table();
 		$wpdb->query(
 			$wpdb->prepare(
-				"UPDATE {$table} SET status = 'skipped', payload = '', fingerprint = '', lease_token = '', lease_until = 0, updated_at = %d
+				"UPDATE {$wpdb->prefix}tagbridge_outbox SET status = 'skipped', payload = '', fingerprint = '', lease_token = '', lease_until = 0, updated_at = %d
 				WHERE destination = %s AND status IN ('queued','processing')",
 				$now,
 				$destination
@@ -309,10 +306,9 @@ final class Store {
 			return array();
 		}
 		global $wpdb;
-		$table = self::table();
 		return (array) $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT event_id,event_name,status,attempts,http_code,updated_at FROM {$table}
+				"SELECT event_id,event_name,status,attempts,http_code,updated_at FROM {$wpdb->prefix}tagbridge_outbox
 				WHERE destination = %s ORDER BY updated_at DESC,id DESC LIMIT 20",
 				$destination
 			),

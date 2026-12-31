@@ -300,6 +300,11 @@
 	font-size: 14px;
 }
 
+.tagbridge-wrap .tagbridge-field select.tagbridge-input {
+	box-sizing: border-box;
+	max-width: 100%;
+}
+
 .tagbridge-input--mono {
 	font-family: var(--hp-font-mono);
 	font-size: 13px;
