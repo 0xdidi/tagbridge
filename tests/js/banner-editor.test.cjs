@@ -123,6 +123,10 @@ test('editor changes update the shared preview and restoring defaults resets the
     click(form, 'Mobile');
     assert.equal(stage.dataset.device, 'mobile');
     assert.equal(form.querySelector('[data-banner-device="mobile"]').getAttribute('aria-pressed'), 'true');
+    const mobileBar = stage.querySelector('.tagbridge-consent-panel');
+    // Bar layout must retain its own horizontal padding, rather than the
+    // mobile card/modal override. The real browser layout is checked separately.
+    assert.notEqual(window.getComputedStyle(mobileBar).paddingLeft, '16px');
     click(stage, 'Accept all');
     click(form, 'Reset preview');
     assert.equal(stage.querySelector('.tagbridge-consent-panel').hidden, false);
@@ -136,6 +140,7 @@ test('editor changes update the shared preview and restoring defaults resets the
     assert.equal(window.getComputedStyle(panel).paddingLeft, '16px');
     assert.equal(window.getComputedStyle(action).flexGrow, '1');
     click(form, 'Desktop');
+    assert.equal(window.getComputedStyle(stage.querySelector('.tagbridge-consent')).getPropertyValue('--tb-consent-inset'), '16px');
     assert.equal(window.getComputedStyle(panel).paddingLeft, '20px');
     assert.notEqual(window.getComputedStyle(action).flexGrow, '1');
     assert.equal(doc.cookie, '');

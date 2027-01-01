@@ -63,10 +63,15 @@ JSON
   wp eval 'if ("yes" === get_option("woocommerce_custom_orders_table_enabled")) WP_CLI::error("Legacy datastore not enabled"); else WP_CLI::success("Legacy posts mode confirmed");'
   wp eval-file /var/www/html/wp-content/qa-fixtures/integration/woocommerce-smoke.php
   wp plugin install /var/www/html/wp-content/qa-fixtures/plugin-check.2.2.0.zip --activate
-  # Plugin Check can print errors while returning exit status zero.
+  # Plugin Check 2.2.0 returns success even when findings are printed.
+  # Require its explicit clean-completion message, not a particular table layout.
   check_package() {
-    wp plugin check tagbridge --format=table "$@" 2>&1 | tee "$fixture/plugin-check.log"
-    if grep -Eq '^[[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]+ERROR[[:space:]]' "$fixture/plugin-check.log"; then
+    if ! wp plugin check tagbridge --format=table --no-color "$@" 2>&1 | tee "$fixture/plugin-check.log"; then
+      return 1
+    fi
+    if grep -Eq '^[[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]+(ERROR|WARNING)[[:space:]]' "$fixture/plugin-check.log" ||
+       ! grep -Eq '^[[:space:]]*Success: Checks complete\. No errors found\.[[:space:]]*$' "$fixture/plugin-check.log"; then
+      echo 'Plugin Check did not complete with zero findings.' >&2
       return 1
     fi
   }
