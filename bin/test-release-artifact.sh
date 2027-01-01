@@ -63,6 +63,13 @@ JSON
   wp eval 'if ("yes" === get_option("woocommerce_custom_orders_table_enabled")) WP_CLI::error("Legacy datastore not enabled"); else WP_CLI::success("Legacy posts mode confirmed");'
   wp eval-file /var/www/html/wp-content/qa-fixtures/integration/woocommerce-smoke.php
   wp plugin install /var/www/html/wp-content/qa-fixtures/plugin-check.2.2.0.zip --activate
-  wp plugin check tagbridge --format=table
-  wp plugin check tagbridge --format=table --require=./wp-content/plugins/plugin-check/cli.php
+  # Plugin Check can print errors while returning exit status zero.
+  check_package() {
+    wp plugin check tagbridge --format=table "$@" 2>&1 | tee "$fixture/plugin-check.log"
+    if grep -Eq '^[[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]+ERROR[[:space:]]' "$fixture/plugin-check.log"; then
+      return 1
+    fi
+  }
+  check_package
+  check_package --require=./wp-content/plugins/plugin-check/cli.php
 )
