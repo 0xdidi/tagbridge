@@ -78,6 +78,13 @@ final class WooCommerceSourceTest extends TestCase {
 				}
 				if ( str_starts_with( $sql, 'UPDATE ' ) ) {
 					list( $token, $key, $now ) = $params;
+					if ( is_string( $now ) ) {
+						if ( ( $this->rows[ $key ] ?? null ) !== $now ) {
+							return 0;
+						}
+						$this->rows[ $key ] = $token;
+						return 1;
+					}
 					if ( $this->release_during_cas ) {
 						unset( $this->rows[ $key ] );
 						$this->release_during_cas = false;
@@ -165,6 +172,13 @@ final class WooCommerceSourceTest extends TestCase {
 			public $saves = 0;
 
 			/**
+			 * Simulate a lost metadata write.
+			 *
+			 * @var bool
+			 */
+			public $drop_write = false;
+
+			/**
 			 * Shared persisted metadata for independent instances.
 			 *
 			 * @var array|null
@@ -213,6 +227,9 @@ final class WooCommerceSourceTest extends TestCase {
 
 			public function save() {
 				++$this->saves;
+				if ( $this->drop_write ) {
+					return;
+				}
 				if ( is_array( $this->shared_meta ) ) {
 					$this->shared_meta = $this->meta; }
 			}
@@ -660,6 +677,7 @@ final class WooCommerceSourceTest extends TestCase {
 		$db->rows[ $key ] = '1:' . explode( ':', $db->rows[ $key ] )[1];
 		$two              = OrderDeliveryClaim::acquire( 609, 'completed', $db );
 		$this->assertNotNull( $two );
+		$this->assertFalse( $one->renew() );
 		$one->release();
 		$this->assertNull( OrderDeliveryClaim::acquire( 609, 'completed', $db ) );
 		$two->release();
@@ -701,5 +719,59 @@ final class WooCommerceSourceTest extends TestCase {
 		$first->release();
 		$this->assertNull( OrderDeliveryClaim::acquire( 712, 'completed', $db ) );
 		$next->release();
+	}
+
+	public function test_lost_reservation_never_sends_or_escapes_and_can_retry() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$order              = $this->make_order( 807 );
+		$order->shared_meta = array();
+		$order->drop_write  = true;
+		$events             = array();
+		$bus                = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 807, $order );
+		$this->assertCount( 0, $events );
+		$this->assertSame( array(), $GLOBALS['wpdb']->rows );
+		$order->drop_write = false;
+		$source->on_order_completed( 807, $order );
+		$source->on_order_completed( 807, $order );
+		$this->assertCount( 1, $events );
+	}
+
+	public function test_refusals_are_bounded_and_late_subscribers_do_not_receive_old_sales() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$order    = $this->make_order( 808 );
+		$bus      = new EventBus();
+		$provider = $this->createMock( EventSubscriberInterface::class );
+		$provider->method( 'id' )->willReturn( 'refusal' );
+		$provider->method( 'consent_category' )->willReturn( ConsentCategory::STATISTICS );
+		$provider->expects( $this->exactly( 3 ) )->method( 'handle_event' )->willReturn( false );
+		$bus->subscribe( $provider );
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 808, $order );
+		$events = array();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		for ( $i = 0; $i < 5; ++$i ) {
+			$source->on_order_completed( 808, $order );
+		}
+		$this->assertCount( 0, $events );
+	}
+
+	public function test_malformed_receipts_cannot_reopen_an_order() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$order  = $this->make_order( 809 );
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$source = new WooCommerceSource( $bus );
+		foreach ( array( 'receipts:', 'receipts:{"0":"other"}', 'receipts:v2:{"until":1,"remaining":[]}' ) as $marker ) {
+			$order->update_meta_data( WooCommerceSource::ORDER_COMPLETED_TRACKED_META, $marker );
+			$source->on_order_completed( 809, $order );
+		}
+		$this->assertCount( 0, $events );
 	}
 }

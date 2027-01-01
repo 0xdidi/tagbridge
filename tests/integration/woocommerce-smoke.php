@@ -135,6 +135,14 @@ try {
 	$tagbridge_retry_claim = OrderDeliveryClaim::acquire( $tagbridge_order->get_id(), 'integration_claim', $tagbridge_second_db );
 	tagbridge_wc_assert( null !== $tagbridge_retry_claim, 'Claim was not released for retry.' );
 	$tagbridge_retry_claim->release();
+	$tagbridge_expiring = OrderDeliveryClaim::acquire( $tagbridge_order->get_id(), 'expiry', $wpdb );
+	$tagbridge_key      = 'tagbridge_wc_claim_' . hash( 'sha256', $tagbridge_order->get_id() . ':expiry' );
+	$wpdb->update( $wpdb->options, array( 'option_value' => '1:expired' ), array( 'option_name' => $tagbridge_key ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	$tagbridge_replacement = OrderDeliveryClaim::acquire( $tagbridge_order->get_id(), 'expiry', $tagbridge_second_db );
+	tagbridge_wc_assert( $tagbridge_replacement && ! $tagbridge_expiring->renew(), 'Expired worker reclaimed a replacement lease.' );
+	$tagbridge_expiring->release();
+	tagbridge_wc_assert( $tagbridge_replacement->renew(), 'Stale release deleted the replacement.' );
+	$tagbridge_replacement->release();
 	$tagbridge_second_db->close();
 
 	// Real WC CRUD must preserve metadata that belongs to the caller's
@@ -142,16 +150,22 @@ try {
 	$tagbridge_order->update_meta_data( WooCommerceSource::ORDER_DENIED_CONSENT_META, array() );
 	$tagbridge_order->save_meta_data();
 	$tagbridge_order->update_meta_data( '_tagbridge_test_other_plugin', 'unsaved' );
-	$tagbridge_bus      = new EventBus();
-	$tagbridge_provider = new class() implements EventSubscriberInterface {
+	$tagbridge_bus          = new EventBus();
+	$tagbridge_provider     = new class() implements EventSubscriberInterface {
 		/**
 		 * Number of synthetic cancellations accepted.
 		 *
 		 * @var int
 		 */
 		public $attempts = 0;
+		/**
+		 * Synthetic route.
+		 *
+		 * @var string
+		 */
+		public $route = 'first';
 		public function id() {
-			return 'synthetic-receipt'; }
+			return 'synthetic-receipt-' . $this->route; }
 		public function label() {
 			return 'Synthetic'; }
 		public function description() {
@@ -165,18 +179,30 @@ try {
 		public function boot() {}
 		public function handle_event( Event $event ) {
 			++$this->attempts;
-			return Schema::ORDER_CANCELLED === $event->name();
+			tagbridge_wc_assert( 37.0 === (float) $event->properties()['value'], 'Unsaved hook total lost.' );
+			return Schema::ORDER_CANCELLED === $event->name() && ( 'first' === $this->route || $this->attempts > 1 );
 		}
 	};
+	$tagbridge_retry        = clone $tagbridge_provider;
+	$tagbridge_retry->route = 'retry';
 	$tagbridge_bus->subscribe( $tagbridge_provider );
+	$tagbridge_bus->subscribe( $tagbridge_retry );
+	$tagbridge_hook_order = new class( $tagbridge_order->get_id(), 'required' ) extends \WC_Order {
+		public function __construct( $id, $required ) {
+			tagbridge_wc_assert( 'required' === $required, 'Missing subclass argument.' );
+			parent::__construct( $id );
+		}
+	};
+	$tagbridge_hook_order->set_total( '37' );
+	$tagbridge_hook_order->update_meta_data( '_tagbridge_test_other_plugin', 'unsaved' );
 	$tagbridge_source = new WooCommerceSource( $tagbridge_bus );
-	$tagbridge_source->on_order_cancelled( $tagbridge_order->get_id(), $tagbridge_order );
-	$tagbridge_source->on_order_cancelled( $tagbridge_order->get_id(), $tagbridge_order );
+	$tagbridge_source->on_order_cancelled( $tagbridge_order->get_id(), $tagbridge_hook_order );
+	$tagbridge_source->on_order_cancelled( $tagbridge_order->get_id(), $tagbridge_hook_order );
 	$tagbridge_fresh = new \WC_Order( $tagbridge_order->get_id() );
 	$tagbridge_fresh->read_meta_data( true );
 	$tagbridge_marker = $tagbridge_fresh->get_meta( WooCommerceSource::ORDER_CANCELLED_TRACKED_META );
-	tagbridge_wc_assert( 1 === $tagbridge_provider->attempts && str_starts_with( $tagbridge_marker, 'receipts:' ), 'Real WooCommerce receipt was missing or duplicated.' );
-	tagbridge_wc_assert( 'unsaved' === $tagbridge_order->get_meta( '_tagbridge_test_other_plugin' ) && '' === $tagbridge_fresh->get_meta( '_tagbridge_test_other_plugin' ), 'Lifecycle tracking discarded or saved caller metadata.' );
+	tagbridge_wc_assert( 1 === $tagbridge_provider->attempts && 2 === $tagbridge_retry->attempts && str_starts_with( $tagbridge_marker, 'receipts:' ), 'Real WooCommerce receipt was missing or duplicated.' );
+	tagbridge_wc_assert( 'unsaved' === $tagbridge_hook_order->get_meta( '_tagbridge_test_other_plugin' ) && '' === $tagbridge_fresh->get_meta( '_tagbridge_test_other_plugin' ), 'Lifecycle tracking discarded or saved caller metadata.' );
 	if ( 'yes' === get_option( 'woocommerce_custom_orders_table_enabled' ) && 'yes' === get_option( 'woocommerce_custom_orders_table_data_sync_enabled' ) ) {
 		tagbridge_wc_assert( hash_equals( $tagbridge_marker, (string) get_post_meta( $tagbridge_order->get_id(), WooCommerceSource::ORDER_CANCELLED_TRACKED_META, true ) ), 'HPOS compatibility-mode receipt backfill failed.' );
 	}

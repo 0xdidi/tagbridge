@@ -64,6 +64,7 @@ final class OrderDeliveryClaim {
 	 * @param int    $order_id Order id.
 	 * @param string $occurrence Unique lifecycle marker.
 	 * @param object $db WordPress database connection.
+	 * @throws \RuntimeException On a database failure.
 	 * @return self|null
 	 */
 	public static function acquire( $order_id, $occurrence, $db ) {
@@ -106,11 +107,35 @@ final class OrderDeliveryClaim {
 				)
 			);
 		}
-		if ( false === $acquired && defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-			error_log( 'tagbridge: WooCommerce lifecycle claim database operation failed.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		}
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( false === $acquired ) {
+			throw new \RuntimeException( 'Order claim database write failed.' );
+		}
 		return 1 === $acquired ? new self( $db, $key, $token ) : null;
+	}
+
+	/**
+	 * Fence stale workers before each durable change, even in the same second.
+	 *
+	 * @return bool
+	 */
+	public function renew() {
+		$next = ( time() + self::TTL ) . ':' . bin2hex( random_bytes( 16 ) );
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Atomic compare-and-swap on the site options table.
+		$changed = $this->db->query(
+			$this->db->prepare(
+				"UPDATE {$this->db->options} SET option_value = %s WHERE option_name = %s AND option_value = %s",
+				$next,
+				$this->key,
+				$this->token
+			)
+		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( 1 !== $changed ) {
+			return false;
+		}
+		$this->token = $next;
+		return true;
 	}
 
 	/**
@@ -120,7 +145,7 @@ final class OrderDeliveryClaim {
 	 */
 	public function release() {
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Atomic private lock row; trusted wpdb table identifier.
-		$this->db->query(
+		$deleted = $this->db->query(
 			$this->db->prepare(
 				"DELETE FROM {$this->db->options} WHERE option_name = %s AND option_value = %s",
 				$this->key,
@@ -128,5 +153,8 @@ final class OrderDeliveryClaim {
 			)
 		);
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( false === $deleted ) {
+			error_log( 'Tagbridge: unable to release WooCommerce claim; expiry will recover it.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+		}
 	}
 }

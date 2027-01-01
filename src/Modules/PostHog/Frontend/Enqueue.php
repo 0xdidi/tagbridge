@@ -106,14 +106,14 @@ final class Enqueue {
 		$reset        = $this->reset_call();
 
 		if ( Policy::CONSENT_REQUIRE === $consent_mode ) {
-			$config                                   = $this->build_config( false );
-			$config['opt_out_persistence_by_default'] = true;
-			$init_js                                  = $this->loader() . "\n" . $this->init_call( $key, $config );
-			if ( '' !== $reset ) {
-				$init_js .= "\n" . $reset;
-			}
+			$config                     = $this->build_config( false );
+			$pageview                   = ! empty( $config['capture_pageview'] );
+			$config['capture_pageview'] = false;
+			$init_js                    = $this->loader() . "\n" . $this->init_call( $key, $config );
+			// Queue reset only after opt-in has restored the persistent store.
+			$first    = $reset . ( $pageview ? 'posthog.capture("$pageview");' : '' );
 			$identify = PrivacyGate::has_consent( ConsentCategory::STATISTICS ) ? $this->identify_call() : '';
-			$stub     = $this->consent_wait_stub( $init_js, $respect_dnt, $identify, $config['persistence'] ?? 'localStorage+cookie', empty( $config['disable_session_recording'] ) );
+			$stub     = $this->consent_wait_stub( $init_js, $respect_dnt, $identify, $config['persistence'] ?? 'localStorage+cookie', empty( $config['disable_session_recording'] ), $first );
 			wp_print_inline_script_tag( $stub, array( 'id' => 'tagbridge-posthog-consent' ) );
 			return;
 		}
@@ -158,9 +158,10 @@ final class Enqueue {
 	 * @param string $identify_js Consented identity command.
 	 * @param string $persistence Original persistence mode.
 	 * @param bool   $replay Whether session recording is enabled.
+	 * @param string $first First-grant reset and pageview commands.
 	 * @return string
 	 */
-	private function consent_wait_stub( $init_js, $respect_dnt, $identify_js = '', $persistence = 'localStorage+cookie', $replay = false ) {
+	private function consent_wait_stub( $init_js, $respect_dnt, $identify_js = '', $persistence = 'localStorage+cookie', $replay = false, $first = '' ) {
 		$dnt_guard = $respect_dnt
 			? 'if(navigator.doNotTrack==="1"||window.doNotTrack==="1"||navigator.globalPrivacyControl===true){return;}'
 			: '';
@@ -171,9 +172,9 @@ final class Enqueue {
 			. 'function hasConsent(){return typeof window.tagbridgeHasConsent==="function"&&window.tagbridgeHasConsent(cat)===true;}'
 			. 'function identify(){' . $identify_js . '}'
 			. 'function sync(){var grant=hasConsent();if(grant===on){return;}on=grant;'
-			. 'if(grant){if(!window.__tagbridgePostHogLoaded){window.__tagbridgePostHogLoaded=true;' . $init_js . 'if(window.posthog&&window.posthog.opt_in_capturing){window.posthog.opt_in_capturing({captureEventName:false});}identify();return;}'
+			. 'if(grant){if(!window.__tagbridgePostHogLoaded){window.__tagbridgePostHogLoaded=true;' . $init_js . 'if(window.posthog&&window.posthog.opt_in_capturing){window.posthog.opt_in_capturing({captureEventName:false});}' . $first . 'identify();return;}'
 			. 'var ph=window.posthog;if(!ph){return;}if(ph.set_config){ph.set_config({persistence:persistence});}if(ph.opt_in_capturing){ph.opt_in_capturing({captureEventName:false});}if(replay&&ph.startSessionRecording){ph.startSessionRecording();}identify();}'
-			. 'else if(window.__tagbridgePostHogLoaded){var ph=window.posthog;if(!ph){return;}if(ph.stopSessionRecording){ph.stopSessionRecording();}if(ph.set_config){ph.set_config({persistence:"memory"});}if(ph.reset){ph.reset(true);}if(ph.opt_out_capturing){ph.opt_out_capturing();}}}'
+			. 'else if(window.__tagbridgePostHogLoaded){var ph=window.posthog;if(!ph){return;}if(ph.stopSessionRecording){ph.stopSessionRecording();}if(ph.reset){ph.reset(true);}if(ph.opt_out_capturing){ph.opt_out_capturing();}if(ph.set_config){ph.set_config({persistence:"memory"});}}}'
 			. 'sync();document.addEventListener("DOMContentLoaded",sync);'
 			. 'document.addEventListener(window.tagbridgeConsentEvent||"wp_listen_for_consent_change",sync);'
 			. '})();';
@@ -214,7 +215,7 @@ function identify(){%s}
 posthog.init(k,c);identify();
 function apply(v){if(v===on){return;}on=v;
 if(v){if(window.posthog&&window.posthog.set_config){window.posthog.set_config({persistence:o.persistence});}if(o.replay&&window.posthog&&window.posthog.startSessionRecording){window.posthog.startSessionRecording();}if(window.posthog&&window.posthog.opt_in_capturing){window.posthog.opt_in_capturing();}identify();}
-else{if(window.posthog&&window.posthog.stopSessionRecording){window.posthog.stopSessionRecording();}if(window.posthog&&window.posthog.set_config){window.posthog.set_config({persistence:'memory'});}if(window.posthog&&window.posthog.reset){window.posthog.reset(true);}}}
+else{if(window.posthog&&window.posthog.stopSessionRecording){window.posthog.stopSessionRecording();}if(window.posthog&&window.posthog.reset){window.posthog.reset(true);}if(window.posthog&&window.posthog.set_config){window.posthog.set_config({persistence:'memory'});}}}
 document.addEventListener(window.tagbridgeConsentEvent||'wp_listen_for_consent_change',function(e){if(typeof window.tagbridgeHasConsent==='function'){apply(hasConsent());return;}var d=e&&e.detail||{};if(d[o.category]==='allow'){apply(hasConsent());}else if(d[o.category]==='deny'){apply(false);}});
 function check(){if(typeof window.tagbridgeHasConsent==='function'||typeof window.wp_has_consent==='function'){apply(hasConsent());}}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',check);}else{check();}
