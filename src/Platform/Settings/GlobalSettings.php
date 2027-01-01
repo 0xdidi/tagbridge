@@ -53,7 +53,11 @@ final class GlobalSettings {
 		}
 
 		if ( ! Policy::is_valid_consent_mode( isset( $merged['consent_mode'] ) ? $merged['consent_mode'] : '' ) ) {
-			$merged['consent_mode'] = Policy::CONSENT_OFF;
+			// A stored-but-invalid mode means settings were written and later
+			// corrupted/tampered with. Fail closed instead of silently
+			// downgrading to Off. (A never-saved install gets the Off default
+			// from defaults() above and never reaches this branch).
+			$merged['consent_mode'] = array_key_exists( 'consent_mode', $stored ) ? Policy::CONSENT_REQUIRE : Policy::CONSENT_OFF;
 		}
 
 		$merged['respect_dnt'] = ! empty( $merged['respect_dnt'] );
@@ -139,9 +143,12 @@ final class GlobalSettings {
 			$current['excluded_roles'] = array();
 		}
 
-		if ( isset( $input['consent_mode'] ) ) {
-			$mode                    = sanitize_text_field( wp_unslash( (string) $input['consent_mode'] ) );
-			$current['consent_mode'] = Policy::is_valid_consent_mode( $mode ) ? $mode : Policy::CONSENT_OFF;
+		if ( array_key_exists( 'consent_mode', $input ) ) {
+			$mode = is_string( $input['consent_mode'] ) ? sanitize_text_field( wp_unslash( $input['consent_mode'] ) ) : '';
+			// Invalid input keeps the current mode; never downgrade to Off.
+			if ( Policy::is_valid_consent_mode( $mode ) ) {
+				$current['consent_mode'] = $mode;
+			}
 		}
 
 		if ( isset( $input['present'] ) || array_key_exists( 'respect_dnt', $input ) ) {

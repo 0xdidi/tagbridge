@@ -51,3 +51,22 @@ jobs:
 
       - name: Run unit tests
         run: composer test:unit
+
+  browser-logic:
+    name: Browser consent logic
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Execute generated browser consent regression tests
+        run: node --test tests/js/*.test.cjs

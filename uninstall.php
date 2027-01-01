@@ -20,9 +20,11 @@ function tagbridge_uninstall_cleanup_site() {
 	delete_metadata( 'user', 0, 'tagbridge_setup_notice_dismissed', '', true );
 
 	global $wpdb;
-	$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		"DELETE FROM {$wpdb->options} WHERE option_name LIKE '\_transient\_tagbridge\_%' OR option_name LIKE '\_transient\_timeout\_tagbridge\_%'"
-	);
+	foreach ( array( '_transient_tagbridge_', '_transient_timeout_tagbridge_', 'tagbridge_wc_claim_' ) as $prefix ) {
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%' )
+		);
+	}
 }
 
 if ( is_multisite() ) {

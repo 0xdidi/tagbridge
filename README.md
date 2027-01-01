@@ -142,3 +142,9 @@ This project started under the name **HogPress** as a standalone PostHog plugin 
 ## License
 
 GPL-2.0-or-later.
+
+### Reverse proxy and consent notes
+
+Forwarded IP headers are ignored by default. To attribute visitors behind a trusted proxy, use the `tagbridge_trusted_proxy_header` filter to select exactly one header after verifying the immediate peer. For X-Forwarded-For, only the rightmost supplied address is considered; the proxy must append the actual preceding peer. Complex trusted chains may instead supply a verified address through `tagbridge_server_event_ip`.
+
+In Require and Cookieless modes, server events are not sent without consent. Orders without a checkout consent snapshot (including manually-created, imported and renewal orders) do not establish consent. A transport accepting a nonblocking request does not confirm provider delivery.

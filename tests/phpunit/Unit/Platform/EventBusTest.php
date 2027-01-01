@@ -29,6 +29,7 @@ final class EventBusTest extends TestCase {
 		GlobalSettings::flush_cache();
 
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
 		Functions\when( 'wp_has_consent' )->alias(
 			function ( $category ) {
 				return ConsentCategory::STATISTICS === $category;
@@ -107,7 +108,7 @@ final class EventBusTest extends TestCase {
 			public function boot() {}
 
 			public function handle_event( Event $event ) {
-				call_user_func( $this->callback, $event );
+				return call_user_func( $this->callback, $event );
 			}
 		};
 	}
@@ -230,6 +231,102 @@ final class EventBusTest extends TestCase {
 		$bus->dispatch( $event );
 
 		$this->assertFalse( $seen['stats'] );
-		$this->assertTrue( $seen['ads'] );
+		$this->assertArrayNotHasKey( 'ads', $seen );
+	}
+
+	public function test_counts_only_accepted_subscribers() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		$bus = new EventBus();
+		foreach ( array( false, true, null ) as $index => $result ) {
+			$bus->subscribe(
+				$this->make_subscriber(
+					'sub' . $index,
+					ConsentCategory::STATISTICS,
+					static function () use ( $result ) {
+						return $result;
+					}
+				)
+			);
+		}
+		$this->assertSame( 2, $bus->dispatch( new Event( 'order_completed' ) ) );
+	}
+
+	public function test_restore_attempt_exception_is_logged_and_does_not_abort_later_subscribers() {
+		Functions\when( 'get_option' )->justReturn( array( 'global' => array( 'consent_mode' => Policy::CONSENT_REQUIRE ) ) );
+		$received = array();
+		$bus      = new EventBus();
+		$bus->subscribe(
+			$this->make_subscriber(
+				'first',
+				ConsentCategory::STATISTICS,
+				static function () {
+					return false;
+				}
+			)
+		);
+		$bus->subscribe(
+			$this->make_subscriber(
+				'second',
+				ConsentCategory::STATISTICS,
+				static function ( Event $event ) use ( &$received ) {
+					$received[] = $event->id();
+					return true;
+				}
+			)
+		);
+		$accepted = $bus->dispatch(
+			new Event( 'order_completed', array(), array(), 'evt-restore' ),
+			array(),
+			null,
+			static function ( $subscriber_id, $reserve ) {
+				unset( $subscriber_id );
+				if ( ! $reserve ) {
+					throw new \RuntimeException( 'restore boom' );
+				}
+				return true;
+			}
+		);
+		$this->assertSame( 1, $accepted );
+		$this->assertSame( array( 'evt-restore' ), $received );
+	}
+
+	public function test_reserve_attempt_exception_propagates_fail_closed() {
+		Functions\when( 'get_option' )->justReturn( array( 'global' => array( 'consent_mode' => Policy::CONSENT_REQUIRE ) ) );
+		$called = array();
+		$bus    = new EventBus();
+		$bus->subscribe(
+			$this->make_subscriber(
+				'first',
+				ConsentCategory::STATISTICS,
+				static function () use ( &$called ) {
+					$called[] = 'first';
+					return true;
+				}
+			)
+		);
+		$bus->subscribe(
+			$this->make_subscriber(
+				'second',
+				ConsentCategory::STATISTICS,
+				static function () use ( &$called ) {
+					$called[] = 'second';
+					return true;
+				}
+			)
+		);
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'reserve boom' );
+		try {
+			$bus->dispatch(
+				new Event( 'order_completed', array(), array(), 'evt-reserve' ),
+				array(),
+				null,
+				static function () {
+					throw new \RuntimeException( 'reserve boom' );
+				}
+			);
+		} finally {
+			$this->assertSame( array(), $called );
+		}
 	}
 }

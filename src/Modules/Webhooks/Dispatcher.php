@@ -83,7 +83,7 @@ final class Dispatcher {
 			);
 		}
 
-		$version = defined( 'TAGBRIDGE_VERSION' ) ? TAGBRIDGE_VERSION : '0.4.0';
+		$version = defined( 'TAGBRIDGE_VERSION' ) ? TAGBRIDGE_VERSION : '0.5.0';
 		$headers = array(
 			'Content-Type'      => 'application/json',
 			'User-Agent'        => 'Tagbridge/' . $version,

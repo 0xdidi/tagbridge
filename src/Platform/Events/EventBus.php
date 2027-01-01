@@ -56,10 +56,13 @@ final class EventBus {
 	/**
 	 * Dispatch a normalized event to all eligible subscribers.
 	 *
-	 * @param Event $event Event to dispatch.
-	 * @return void
+	 * @param Event         $event Event to dispatch.
+	 * @param string[]      $skip_subscribers Already accepted deliveries for this occurrence.
+	 * @param callable|null $on_accept Persist a newly accepted subscriber before continuing.
+	 * @param callable|null $attempt Reserve before delivery and restore on explicit failure.
+	 * @return int Number of subscribers that accepted the event without throwing.
 	 */
-	public function dispatch( Event $event ) {
+	public function dispatch( Event $event, array $skip_subscribers = array(), $on_accept = null, $attempt = null ) {
 		/**
 		 * Fires immediately before an event is evaluated and fanned out.
 		 *
@@ -76,34 +79,39 @@ final class EventBus {
 		 */
 		$event = apply_filters( 'tagbridge_event', $event );
 		if ( ! $event instanceof Event ) {
-			return;
+			return 0;
 		}
 
 		if ( (bool) $event->context( 'excluded', false ) ) {
-			return;
+			return 0;
 		}
 
 		if ( empty( $this->subscribers ) ) {
-			return;
+			return 0;
 		}
 
+		$accepted = 0;
+
 		$skip_session_consent = (bool) $event->context( 'skip_session_consent', false );
-		$denied_categories    = $event->context( 'denied_consent_categories', array() );
-		$denied_categories    = is_array( $denied_categories ) ? $denied_categories : array();
+		$denied_categories    = $event->context( 'denied_consent_categories' );
 		$wp_user              = $event->context( 'wp_user', null );
 		$consent_mode         = GlobalSettings::consent_mode();
 
 		foreach ( $this->subscribers as $subscriber ) {
+			if ( in_array( $subscriber->id(), $skip_subscribers, true ) ) {
+				continue;
+			}
 			$category = $subscriber->consent_category();
 
 			if ( $skip_session_consent ) {
-				$has_consent = ! in_array( $category, $denied_categories, true );
-				$eval        = Policy::evaluate_consent( $consent_mode, ! $has_consent, $has_consent );
+				$has_snapshot = is_array( $denied_categories );
+				$has_consent  = $has_snapshot && ! in_array( $category, $denied_categories, true );
+				$eval         = Policy::evaluate_consent( $consent_mode, $has_snapshot, $has_consent );
 			} else {
 				$eval = PrivacyGate::decision( $category, $wp_user );
 			}
 
-			if ( empty( $eval['allowed'] ) ) {
+			if ( empty( $eval['allowed'] ) || ! empty( $eval['cookieless'] ) ) {
 				continue;
 			}
 
@@ -113,12 +121,33 @@ final class EventBus {
 				)
 			);
 
+			if ( $attempt && ! $attempt( $subscriber->id(), true ) ) {
+				break;
+			}
 			try {
-				$subscriber->handle_event( $scoped_event );
+				$was_accepted = false !== $subscriber->handle_event( $scoped_event );
 			} catch ( \Throwable $e ) {
 				$this->log( $subscriber->id() . ' failed on ' . $event->name() . ': ' . $e->getMessage() );
+				continue;
+			}
+			if ( ! $was_accepted && $attempt ) {
+				try {
+					$attempt( $subscriber->id(), false );
+				} catch ( \Throwable $e ) {
+					$this->log( $subscriber->id() . ' restore failed on ' . $event->name() . ': ' . $e->getMessage() );
+				}
+			}
+			if ( $was_accepted ) {
+				++$accepted;
+				// A receipt persistence failure is not a provider failure. Stop
+				// before accepting more deliveries without durable receipts.
+				if ( is_callable( $on_accept ) ) {
+					$on_accept( $subscriber->id() );
+				}
 			}
 		}
+
+		return $accepted;
 	}
 
 	/**

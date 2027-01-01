@@ -108,12 +108,12 @@
 
 	function initMasters() {
 		moduleScopes().forEach( function ( scope ) {
-			var masters = scope.querySelectorAll( '[data-tagbridge-master], [data-hp-master]' );
+			var masters = scope.querySelectorAll( '[data-tagbridge-master]' );
 
 			Array.prototype.forEach.call( masters, function ( master ) {
-				var key = master.getAttribute( 'data-tagbridge-master' ) || master.getAttribute( 'data-hp-master' );
+				var key = master.getAttribute( 'data-tagbridge-master' );
 				var body = scope.querySelector(
-					'[data-tagbridge-dependent="' + key + '"], [data-hp-dependent="' + key + '"]'
+					'[data-tagbridge-dependent="' + key + '"]'
 				);
 				var input = master.querySelector( 'input[type="checkbox"]' );
 

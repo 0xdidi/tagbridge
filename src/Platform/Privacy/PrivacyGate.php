@@ -22,9 +22,36 @@ final class PrivacyGate {
 	 * @return void
 	 */
 	public static function register() {
+		add_action( 'wp_head', array( self::class, 'print_resolver' ), 0 );
 		if ( defined( 'TAGBRIDGE_FILE' ) ) {
 			add_filter( 'wp_consent_api_registered_' . plugin_basename( TAGBRIDGE_FILE ), '__return_true' );
 		}
+	}
+
+	/** Resolve live consent only under a configured external policy. */
+	public static function print_resolver() {
+		if ( Policy::CONSENT_OFF === GlobalSettings::consent_mode() || is_feed() || is_embed() ) {
+			return;
+		}
+		$js = <<<'JS'
+window.tagbridgeConsentEvent='tagbridge_consent_change';
+window.tagbridgeHasConsent=function(category){
+ try{
+  var type=typeof window.wp_consent_type!=='undefined'?window.wp_consent_type:window.wp_fallback_consent_type;
+  return (type==='optin'||type==='optout')&&typeof window.wp_has_consent==='function'&&window.wp_has_consent(category)===true;
+ }catch(e){return false;}
+};
+(function(){
+ function sync(){
+  var detail={};
+  ['statistics','marketing'].forEach(function(cat){detail[cat]=window.tagbridgeHasConsent(cat)?'allow':'deny';});
+  document.dispatchEvent(new CustomEvent(window.tagbridgeConsentEvent,{detail:detail}));
+ }
+ document.addEventListener('wp_listen_for_consent_change',sync);
+ document.addEventListener('wp_consent_type_defined',sync);
+})();
+JS;
+		wp_print_inline_script_tag( $js, array( 'id' => 'tagbridge-consent-resolver' ) );
 	}
 
 	/**
@@ -33,7 +60,7 @@ final class PrivacyGate {
 	 * @return bool
 	 */
 	public static function is_consent_api_active() {
-		$active = function_exists( 'wp_has_consent' );
+		$active = function_exists( 'wp_has_consent' ) && function_exists( 'wp_get_consent_type' ) && in_array( wp_get_consent_type(), array( 'optin', 'optout' ), true );
 
 		/**
 		 * Filter whether the WordPress Consent API is considered active.
@@ -46,16 +73,17 @@ final class PrivacyGate {
 	/**
 	 * Whether the current visitor has granted consent for a category.
 	 *
-	 * Defaults to true when the WP Consent API is not installed.
+	 * False when the WP Consent API is not installed: absence of a consent
+	 * provider is not consent. Callers in Off mode do not consult this.
 	 *
 	 * @param string $category Consent category slug.
 	 * @return bool
 	 */
 	public static function has_consent( $category ) {
 		if ( ! self::is_consent_api_active() || ! function_exists( 'wp_has_consent' ) ) {
-			return true;
+			return false;
 		}
-		return (bool) wp_has_consent( (string) $category );
+		return true === wp_has_consent( (string) $category );
 	}
 
 	/**
@@ -91,12 +119,12 @@ final class PrivacyGate {
 			return false;
 		}
 
-		if ( ! isset( $_SERVER['HTTP_DNT'] ) ) {
-			return false;
+		foreach ( array( 'HTTP_DNT', 'HTTP_SEC_GPC' ) as $header ) {
+			if ( isset( $_SERVER[ $header ] ) && is_string( $_SERVER[ $header ] ) && Policy::is_dnt_enabled( sanitize_text_field( wp_unslash( $_SERVER[ $header ] ) ) ) ) {
+				return true;
+			}
 		}
-
-		$dnt = sanitize_text_field( wp_unslash( $_SERVER['HTTP_DNT'] ) );
-		return Policy::is_dnt_enabled( $dnt );
+		return false;
 	}
 
 	/**
@@ -108,8 +136,15 @@ final class PrivacyGate {
 	 * @return string[]
 	 */
 	public static function denied_consent_categories() {
-		if ( Policy::CONSENT_OFF === GlobalSettings::consent_mode() || ! self::is_consent_api_active() ) {
+		if ( Policy::CONSENT_OFF === GlobalSettings::consent_mode() ) {
 			return array();
+		}
+
+		if ( ! self::is_consent_api_active() ) {
+			// No consent provider: nothing has been granted, so every
+			// category snapshots as denied (Require blocks, Cookieless
+			// stays cookieless) instead of assuming consent.
+			return ConsentCategory::all();
 		}
 
 		$denied = array();
@@ -144,7 +179,7 @@ final class PrivacyGate {
 			);
 		} else {
 			$api_active  = self::is_consent_api_active();
-			$has_consent = ( $api_active && function_exists( 'wp_has_consent' ) ) ? (bool) wp_has_consent( (string) $category ) : true;
+			$has_consent = $api_active && function_exists( 'wp_has_consent' ) && true === wp_has_consent( (string) $category );
 			$eval        = Policy::evaluate_consent(
 				GlobalSettings::consent_mode(),
 				$api_active,

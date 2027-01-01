@@ -100,13 +100,17 @@ final class GA4Test extends TestCase {
 			array(
 				'ga4' => array(
 					'measurement_id' => 'G-SHOP9999',
-					'api_secret'     => 'sec_abc',
+					'api_secret'     => 'sec%2F&#+\\z',
 				),
 			)
 		);
 		Functions\when( 'add_query_arg' )->alias(
 			static function ( $args, $url ) {
-				return $url . '?' . http_build_query( $args );
+				// WordPress add_query_arg builds newly supplied query values without encoding.
+				$pairs = array();
+				foreach ( $args as $key => $value ) {
+					$pairs[] = $key . '=' . $value; }
+				return $url . '?' . implode( '&', $pairs );
 			}
 		);
 
@@ -135,6 +139,8 @@ final class GA4Test extends TestCase {
 		$this->assertTrue( $result['ok'] );
 		$this->assertCount( 1, $captured );
 		$this->assertStringContainsString( 'measurement_id=G-SHOP9999', $captured[0]['url'] );
+		parse_str( (string) parse_url( $captured[0]['url'], PHP_URL_QUERY ), $query ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Unit test without WordPress.
+		$this->assertSame( 'sec%2F&#+\\z', $query['api_secret'] );
 		$body = json_decode( $captured[0]['args']['body'], true );
 		$this->assertSame( '12345.67890', $body['client_id'] );
 		$this->assertSame( 'wp_abc', $body['user_id'] );
@@ -147,5 +153,14 @@ final class GA4Test extends TestCase {
 		$this->assertFalse( $module->before_save( array( 'measurement_id' => 'UA-123' ) )['ok'] );
 		$this->assertTrue( $module->before_save( array( 'measurement_id' => 'G-ABC12345' ) )['ok'] );
 		$this->assertTrue( $module->before_save( array( 'measurement_id' => '' ) )['ok'] );
+	}
+
+	public function test_api_secret_preserves_backslash_and_blank_means_keep() {
+		Functions\when( 'get_option' )->justReturn( array( 'ga4' => array( 'api_secret' => 'saved' ) ) );
+		Functions\when( 'wp_unslash' )->alias( 'stripslashes' );
+		$this->assertSame( 'saved', Settings::sanitize( array( 'api_secret' => '' ) )['api_secret'] );
+		$this->assertSame( 'a\\b%2F', Settings::sanitize( array( 'api_secret' => 'a\\b%2F' ) )['api_secret'] );
+		$this->assertSame( '', Settings::sanitize( array( 'api_secret_clear' => '1' ) )['api_secret'] );
+		$this->assertFalse( ( new Module() )->handle_event( new Event( Schema::ORDER_COMPLETED ) ) );
 	}
 }

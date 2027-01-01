@@ -9,6 +9,9 @@ namespace Tagbridge\Platform\Events\Sources;
 
 use Tagbridge\Core\Events\Event;
 use Tagbridge\Core\Events\Schema;
+use Tagbridge\Core\Privacy\ConsentCategory;
+use Tagbridge\Core\Privacy\Policy;
+use Tagbridge\Platform\Settings\GlobalSettings;
 use Tagbridge\Platform\Events\EventBus;
 use Tagbridge\Platform\Privacy\PrivacyGate;
 
@@ -51,6 +54,17 @@ final class WooCommerceSource {
 	 * @var string
 	 */
 	const ORDER_DENIED_CONSENT_META = '_tagbridge_denied_consent';
+
+	/**
+	 * Order meta marking that a consent snapshot was taken at checkout.
+	 *
+	 * Distinguishes "snapshot taken, nothing denied" from "no snapshot"
+	 * (admin/API/renewal/imported/pre-plugin orders), which must not be
+	 * treated as consented in Require/Cookieless modes.
+	 *
+	 * @var string
+	 */
+	const ORDER_CONSENT_SNAPSHOT_META = '_tagbridge_consent_snapshot';
 
 	/**
 	 * Shared event bus.
@@ -289,10 +303,9 @@ final class WooCommerceSource {
 			$order->update_meta_data( self::ORDER_EXCLUDED_META, '1' );
 		}
 
-		$denied_consent = PrivacyGate::denied_consent_categories();
-		if ( ! empty( $denied_consent ) ) {
-			$order->update_meta_data( self::ORDER_DENIED_CONSENT_META, $denied_consent );
-		}
+		$denied_consent = Policy::CONSENT_OFF === GlobalSettings::consent_mode() ? ConsentCategory::all() : PrivacyGate::denied_consent_categories();
+		$order->update_meta_data( self::ORDER_DENIED_CONSENT_META, $denied_consent );
+		$order->update_meta_data( self::ORDER_CONSENT_SNAPSHOT_META, '1' );
 
 		/**
 		 * Allow integration modules to persist attribution or identity metadata on the order at checkout.
@@ -300,7 +313,7 @@ final class WooCommerceSource {
 		 * @param array<string,mixed> $meta  Key-value pairs saved via $order->update_meta_data().
 		 * @param object              $order The WooCommerce order object.
 		 */
-		$module_meta = (array) apply_filters( 'tagbridge_order_checkout_meta', array(), $order );
+		$module_meta = $excluded ? array() : (array) apply_filters( 'tagbridge_order_checkout_meta', array(), $order );
 		foreach ( $module_meta as $meta_key => $meta_value ) {
 			if ( is_string( $meta_key ) && '' !== $meta_key ) {
 				$order->update_meta_data( $meta_key, $meta_value );
@@ -308,6 +321,9 @@ final class WooCommerceSource {
 		}
 
 		$order->save();
+		if ( $excluded ) {
+			return;
+		}
 
 		$this->bus->dispatch(
 			new Event(
@@ -435,11 +451,107 @@ final class WooCommerceSource {
 	 * @return void
 	 */
 	private function dispatch_order_lifecycle( $event_name, $order, array $extra_properties = array(), $idempotency_meta = '' ) {
-		if ( '' !== $idempotency_meta && $order->get_meta( $idempotency_meta ) ) {
+		if ( ! $this->bus->has_subscribers() ) {
 			return;
 		}
 
-		$excluded    = '1' === (string) $order->get_meta( self::ORDER_EXCLUDED_META );
+		// The order marker alone is not atomic: independent requests can
+		// both read it before either writes. Serialize the occurrence before
+		// reading persisted privacy/marker state. Unkeyed failures remain
+		// separate events, rather than coalescing multiple attempts.
+		$claim = null;
+		try {
+			if ( '' !== $idempotency_meta ) {
+				global $wpdb;
+				$claim = OrderDeliveryClaim::acquire( (int) $order->get_id(), $idempotency_meta, $wpdb );
+				if ( null === $claim ) {
+					return;
+				}
+			}
+			try {
+				$this->dispatch_claimed_order_lifecycle( $event_name, $order, $extra_properties, $idempotency_meta, $claim );
+			} finally {
+				if ( null !== $claim ) {
+					$claim->release();
+				}
+			}
+		} catch ( \Throwable $error ) {
+			// Never abort checkout or log raw database, order or provider data.
+			error_log( 'Tagbridge: WooCommerce delivery interrupted during ' . $event_name . ' (' . get_class( $error ) . ').' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+		}
+	}
+
+	/**
+	 * Dispatch while holding the database claim for a keyed occurrence.
+	 *
+	 * @param string                  $event_name Schema event name.
+	 * @param object                  $order WooCommerce order.
+	 * @param array<string,mixed>     $extra_properties Extra event properties.
+	 * @param string                  $idempotency_meta Lifecycle marker.
+	 * @param OrderDeliveryClaim|null $claim Current claim.
+	 * @return void
+	 */
+	private function dispatch_claimed_order_lifecycle( $event_name, $order, $extra_properties, $idempotency_meta, $claim ) {
+		// Keep the hook's live order for event properties. Only the isolated
+		// metadata reader/writer may reload or flush WooCommerce metadata.
+		$storage = $order;
+		if ( $order instanceof \WC_Abstract_Order ) {
+			$fresh = wc_get_order( (int) $order->get_id() );
+			if ( ! $fresh instanceof \WC_Abstract_Order || $fresh->get_id() !== $order->get_id() ) {
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					error_log( 'Tagbridge: WooCommerce unable to reload order during ' . $event_name . '.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				}
+				return;
+			}
+			$storage = clone $fresh;
+		}
+		if ( method_exists( $storage, 'read_meta_data' ) ) {
+			$storage->read_meta_data( true );
+		}
+		$targets     = array_keys( $this->bus->subscribers() );
+		$remaining   = array_fill_keys( $targets, 3 );
+		$until       = time() + 86400;
+		$marker      = $claim ? (string) $storage->get_meta( $idempotency_meta ) : '';
+		$last_marker = $marker;
+		$legacy_v1   = false;
+		if ( 0 === strpos( $marker, 'receipts:v2:' ) ) {
+			$state = json_decode( substr( $marker, 12 ), true );
+			if ( ! is_array( $state ) || ! is_int( $state['until'] ?? null ) || $state['until'] <= time() || ! is_array( $state['remaining'] ?? null ) ) {
+				return;
+			}
+			$until     = $state['until'];
+			$remaining = $state['remaining'];
+			foreach ( $remaining as $target_id => $count ) {
+				if ( ! is_string( $target_id ) || ! in_array( $target_id, $targets, true ) || ! is_int( $count ) || $count < 1 || $count > 3 ) {
+					return;
+				}
+			}
+		} elseif ( 0 === strpos( $marker, 'receipts:' ) ) {
+			$prior = json_decode( substr( $marker, 9 ) );
+			if ( ! is_array( $prior ) || array_values( $prior ) !== $prior || array_filter( $prior, 'is_string' ) !== $prior ) {
+				return;
+			}
+			// Legacy v1 markers have no expiry or closed target set. Ignore
+			// orders older than 7 days to prevent retroactive delivery to newly
+			// enabled destinations, and rewrite seen v1 markers to bounded v2.
+			$created = method_exists( $order, 'get_date_created' ) ? $order->get_date_created() : null;
+			if ( is_object( $created ) && method_exists( $created, 'getTimestamp' ) && (int) $created->getTimestamp() <= time() - ( 7 * 86400 ) ) {
+				return;
+			}
+			$legacy_v1 = true;
+			$remaining = array_diff_key( $remaining, array_flip( $prior ) );
+		} elseif ( '' !== $marker && ( 0 !== strpos( $marker, 'pending:' ) || (int) substr( $marker, 8 ) > time() - OrderDeliveryClaim::TTL ) ) {
+			return;
+		}
+		$receipts = array_diff( $targets, array_keys( $remaining ) );
+		if ( ! array_diff( $targets, $receipts ) ) {
+			if ( $legacy_v1 && $claim ) {
+				$this->persist_receipts_v2( $storage, $claim, $idempotency_meta, $until, array(), $last_marker );
+			}
+			return;
+		}
+
+		$excluded    = '1' === (string) $storage->get_meta( self::ORDER_EXCLUDED_META );
 		$customer_id = (int) $order->get_customer_id();
 		if ( ! $excluded && $customer_id > 0 && function_exists( 'get_userdata' ) ) {
 			$customer = get_userdata( $customer_id );
@@ -451,15 +563,9 @@ final class WooCommerceSource {
 		if ( $excluded ) {
 			return;
 		}
-
-		if ( '' !== $idempotency_meta ) {
-			$order->update_meta_data( $idempotency_meta, (string) time() );
-			$order->save();
-		}
-
-		$denied_consent = $order->get_meta( self::ORDER_DENIED_CONSENT_META );
+		$denied_consent = $this->snapshot_denied_categories( $storage );
 		$properties     = array_merge( $this->order_properties( $order ), $extra_properties );
-
+		$left           = array();
 		$this->bus->dispatch(
 			new Event(
 				$event_name,
@@ -470,11 +576,136 @@ final class WooCommerceSource {
 					'order'                     => $order,
 					'user_id'                   => $customer_id,
 					'skip_session_consent'      => true,
-					'denied_consent_categories' => is_array( $denied_consent ) ? $denied_consent : array(),
+					'denied_consent_categories' => $denied_consent,
 					'excluded'                  => false,
-				)
+				),
+				'' !== $idempotency_meta ? 'wc_' . $event_name . '_' . (int) $order->get_id() . ( isset( $extra_properties['refund_id'] ) ? '_' . (int) $extra_properties['refund_id'] : '' ) : ''
+			),
+			$receipts,
+			null,
+			$claim ? function ( $subscriber_id, $reserve ) use ( $storage, $claim, $idempotency_meta, &$remaining, &$left, $until, &$last_marker ) {
+				// Remove the destination durably before calling it. Only an
+				// explicit refusal permits another attempt. A crash, exception
+				// or lost lease must never replay an ambiguous external send.
+				$next_remaining = $remaining;
+				if ( $reserve ) {
+					if ( ! is_string( $subscriber_id ) || ! isset( $next_remaining[ $subscriber_id ] ) || ! is_int( $next_remaining[ $subscriber_id ] ) || $next_remaining[ $subscriber_id ] < 1 ) {
+						return false;
+					}
+					$attempts_left = $next_remaining[ $subscriber_id ] - 1;
+					unset( $next_remaining[ $subscriber_id ] );
+				} else {
+					$attempts_left = ( is_string( $subscriber_id ) && isset( $left[ $subscriber_id ] ) ) ? (int) $left[ $subscriber_id ] : 0;
+					unset( $left[ $subscriber_id ] );
+					if ( $attempts_left > 0 ) {
+						$next_remaining[ $subscriber_id ] = $attempts_left;
+					} else {
+						return true;
+					}
+				}
+				$this->persist_receipts_v2( $storage, $claim, $idempotency_meta, $until, $next_remaining, $last_marker );
+				if ( $reserve ) {
+					$left[ $subscriber_id ] = $attempts_left;
+				}
+				$remaining = $next_remaining;
+				return true;
+			} : null
+		);
+	}
+
+	/**
+	 * Persist a bounded v2 receipt marker with pre- and post-save fencing.
+	 *
+	 * Residual race bound: the unprotected window is between the successful
+	 * pre-save claim renew plus expected-marker check and the post-save claim
+	 * renew (normally milliseconds). It only triggers if the 300s claim lease
+	 * expires inside that window (a >300s stall or equivalent clock skew) AND
+	 * a duplicate callback acquires the claim AND interleaves its marker save.
+	 * Consequences are bounded to this single target/occurrence: either the
+	 * stale save overwrites the replacement marker (resurrecting `remaining`
+	 * for a possible re-dispatch with the same stable event ID, where
+	 * destination event-ID deduplication is the backstop), or both workers
+	 * fail fencing and that target is marked reserved without being sent. The
+	 * stale worker itself never sends after losing the lease because post-save
+	 * renew failure throws before the subscriber is called.
+	 *
+	 * No schema change is made here: unifying claim and receipts into one
+	 * conditional-UPDATE row (or a wp_options CAS receipts row) is a
+	 * source-of-truth migration from order meta (v1/v2/pending markers across
+	 * HPOS and postmeta) needing orphan cleanup, order-deletion handling,
+	 * mixed-version safety during plugin updates, and an upgrade smoke test —
+	 * a separate change, not a drive-by.
+	 *
+	 * @param object             $storage          Isolated order metadata handle.
+	 * @param OrderDeliveryClaim $claim            Active delivery claim.
+	 * @param string             $idempotency_meta Lifecycle marker meta key.
+	 * @param int                $until            Expiry Unix timestamp.
+	 * @param array<string,int>  $remaining        Remaining attempts per target.
+	 * @param string             $last_marker      Last expected marker value, updated on success.
+	 * @return void
+	 * @throws \RuntimeException When encoding, lease renewal, or marker fencing fails.
+	 */
+	private function persist_receipts_v2( $storage, OrderDeliveryClaim $claim, $idempotency_meta, $until, array $remaining, &$last_marker ) {
+		$json = wp_json_encode(
+			array(
+				'until'     => $until,
+				'remaining' => $remaining,
 			)
 		);
+		if ( ! is_string( $json ) || ! $claim->renew() ) {
+			throw new \RuntimeException( 'Unable to reserve delivery.' );
+		}
+		if ( method_exists( $storage, 'read_meta_data' ) ) {
+			$storage->read_meta_data( true );
+		}
+		if ( (string) $storage->get_meta( $idempotency_meta ) !== $last_marker ) {
+			throw new \RuntimeException( 'Unable to reserve delivery.' );
+		}
+		$encoded = 'receipts:v2:' . $json;
+		$storage->update_meta_data( $idempotency_meta, $encoded );
+		$this->save_tracking_meta( $storage );
+		if ( method_exists( $storage, 'read_meta_data' ) ) {
+			$storage->read_meta_data( true );
+		}
+		if ( $encoded !== (string) $storage->get_meta( $idempotency_meta ) || ! $claim->renew() ) {
+			throw new \RuntimeException( 'Unable to verify delivery reservation.' );
+		}
+		$last_marker = $encoded;
+	}
+
+	/**
+	 * Denied consent categories for an order, failing closed with no snapshot.
+	 *
+	 * Orders that never went through checkout snapshotting (admin-created,
+	 * API, subscription renewal, imported, pre-plugin) have no consent
+	 * evidence. In Require/Cookieless mode every category counts as denied
+	 * for them; only Off mode tracks them unconditionally.
+	 *
+	 * @param object $order WC_Order instance.
+	 * @return string[]
+	 */
+	private function snapshot_denied_categories( $order ) {
+		$denied = $order->get_meta( self::ORDER_DENIED_CONSENT_META );
+		// A legacy checkout tracking timestamp alone is not evidence of consent.
+		if ( ! is_array( $denied ) || ( empty( $denied ) && '1' !== (string) $order->get_meta( self::ORDER_CONSENT_SNAPSHOT_META ) ) ) {
+			return ConsentCategory::all();
+		}
+
+		return $denied;
+	}
+
+	/**
+	 * Persist tracking metadata without saving unrelated order properties.
+	 *
+	 * @param object $order WooCommerce order instance.
+	 * @return void
+	 */
+	private function save_tracking_meta( $order ) {
+		if ( method_exists( $order, 'save_meta_data' ) ) {
+			$order->save_meta_data();
+		} else {
+			$order->save();
+		}
 	}
 
 	/**

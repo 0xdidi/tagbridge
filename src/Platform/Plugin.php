@@ -20,6 +20,7 @@ use Tagbridge\Platform\Events\Sources\WooCommerceSource;
 use Tagbridge\Platform\Events\Sources\WordPressSource;
 use Tagbridge\Platform\Modules\Registry;
 use Tagbridge\Platform\Privacy\PrivacyGate;
+use Tagbridge\Platform\Settings\Options;
 
 /**
  * Wires the plugin together on init.
@@ -183,6 +184,7 @@ final class Plugin {
 		}
 		$this->booted = true;
 
+		Options::maybe_migrate_autoload();
 		PrivacyGate::register();
 
 		$registry = $this->registry();

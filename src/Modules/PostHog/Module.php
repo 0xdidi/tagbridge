@@ -16,6 +16,7 @@ use Tagbridge\Modules\PostHog\Connection\Validator;
 use Tagbridge\Modules\PostHog\Events\Dispatcher;
 use Tagbridge\Modules\PostHog\Flags\FeatureFlagBlock;
 use Tagbridge\Modules\PostHog\Frontend\Enqueue;
+use Tagbridge\Platform\Privacy\PrivacyGate;
 use Tagbridge\Platform\Modules\ConfigurableModule;
 use Tagbridge\Platform\Modules\EventSubscriberInterface;
 
@@ -166,7 +167,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 
 		$key   = Settings::project_api_key();
 		$host  = Settings::host();
-		$check = Validator::check( $key, $host );
+		$check = Validator::validate( $key, $host );
 
 		if ( empty( $check['ok'] ) ) {
 			$result = array(
@@ -218,6 +219,10 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 */
 	public function capture_order_distinct_id( array $meta, $order ) {
 		unset( $order );
+		$decision = PrivacyGate::decision( ConsentCategory::STATISTICS );
+		if ( empty( $decision['allowed'] ) || ! empty( $decision['cookieless'] ) ) {
+			return $meta;
+		}
 		$distinct_id = $this->visitor_distinct_id();
 		if ( '' !== $distinct_id ) {
 			$meta[ self::ORDER_DISTINCT_ID_META ] = $distinct_id;
@@ -229,7 +234,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * Handle a normalized event dispatched from the shared EventBus.
 	 *
 	 * @param Event $event Normalized event.
-	 * @return void
+	 * @return bool
 	 */
 	public function handle_event( Event $event ) {
 		$properties               = $event->properties();
@@ -245,7 +250,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$user    = ( $user_id > 0 && function_exists( 'get_userdata' ) ) ? get_userdata( $user_id ) : null;
 				}
 				if ( ! is_object( $user ) || empty( $user->ID ) ) {
-					return;
+					return false;
 				}
 
 				$distinct_id = Identity::stable_id_for_user( (int) $user->ID );
@@ -253,8 +258,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$this->sync_person( $user, $distinct_id );
 				}
 
-				$this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
-				break;
+				return $this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
 
 			case Schema::FORM_SUBMITTED:
 			case Schema::PRODUCT_VIEWED:
@@ -262,9 +266,9 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			case Schema::CART_VIEWED:
 				$distinct_id = $this->visitor_distinct_id();
 				if ( '' !== $distinct_id ) {
-					$this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
+					return $this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
 				}
-				break;
+				return false;
 
 			case Schema::CHECKOUT_STARTED:
 				$order       = $event->context( 'order' );
@@ -276,9 +280,9 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$distinct_id = $this->visitor_distinct_id();
 				}
 				if ( '' !== $distinct_id ) {
-					$this->dispatcher()->capture( Schema::CHECKOUT_STARTED, $distinct_id, $properties );
+					return $this->dispatcher()->capture( Schema::CHECKOUT_STARTED, $distinct_id, $properties );
 				}
-				break;
+				return false;
 
 			case Schema::ORDER_COMPLETED:
 			case Schema::ORDER_REFUNDED:
@@ -290,12 +294,12 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$distinct_id = $this->order_distinct_id( $order );
 				} else {
 					$user_id     = (int) $event->context( 'user_id', 0 );
-					$distinct_id = $user_id > 0 ? Identity::stable_id_for_user( $user_id ) : 'wc_order_' . (int) $event->context( 'order_id', 0 );
+					$distinct_id = $user_id > 0 && ! empty( Settings::identity()['identify_logged_in'] ) ? Identity::stable_id_for_user( $user_id ) : 'wc_order_' . (int) $event->context( 'order_id', 0 );
 				}
 
-				$this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
-				break;
+				return $this->dispatcher()->capture( $event->name(), $distinct_id, $properties, false );
 		}
+		return false;
 	}
 
 	/**
@@ -350,13 +354,13 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	private function order_distinct_id( $order ) {
 		if ( method_exists( $order, 'get_meta' ) ) {
 			$saved = (string) $order->get_meta( self::ORDER_DISTINCT_ID_META );
-			if ( '' !== $saved ) {
+			if ( '' !== $saved && ( ! empty( Settings::identity()['identify_logged_in'] ) || 0 !== strpos( $saved, 'wp_' ) ) ) {
 				return $saved;
 			}
 		}
 
 		$customer_id = method_exists( $order, 'get_customer_id' ) ? (int) $order->get_customer_id() : 0;
-		if ( $customer_id > 0 ) {
+		if ( $customer_id > 0 && ! empty( Settings::identity()['identify_logged_in'] ) ) {
 			return Identity::stable_id_for_user( $customer_id );
 		}
 

@@ -79,14 +79,15 @@ final class ServerClient {
 		}
 
 		try {
-			PostHog::capture(
+			$accepted         = PostHog::capture(
 				array(
 					'distinctId' => (string) $distinct_id,
 					'event'      => (string) $event,
 					'properties' => $properties,
 				)
 			);
-			return true;
+			$this->last_error = true === $accepted ? '' : 'PostHog SDK rejected the capture operation.';
+			return true === $accepted;
 		} catch ( \Throwable $e ) {
 			$this->last_error = $e->getMessage();
 			return false;
@@ -106,13 +107,14 @@ final class ServerClient {
 		}
 
 		try {
-			PostHog::identify(
+			$accepted         = PostHog::identify(
 				array(
 					'distinctId' => (string) $distinct_id,
 					'properties' => $properties,
 				)
 			);
-			return true;
+			$this->last_error = true === $accepted ? '' : 'PostHog SDK rejected the identify operation.';
+			return true === $accepted;
 		} catch ( \Throwable $e ) {
 			$this->last_error = $e->getMessage();
 			return false;
@@ -134,13 +136,14 @@ final class ServerClient {
 		}
 
 		try {
-			PostHog::alias(
+			$accepted         = PostHog::alias(
 				array(
 					'distinctId' => (string) $distinct_id,
 					'alias'      => (string) $alias,
 				)
 			);
-			return true;
+			$this->last_error = true === $accepted ? '' : 'PostHog SDK rejected the alias operation.';
+			return true === $accepted;
 		} catch ( \Throwable $e ) {
 			$this->last_error = $e->getMessage();
 			return false;
@@ -158,8 +161,9 @@ final class ServerClient {
 		}
 
 		try {
-			PostHog::flush();
-			return true;
+			$accepted         = PostHog::flush();
+			$this->last_error = true === $accepted ? '' : 'PostHog SDK rejected the flush operation.';
+			return true === $accepted;
 		} catch ( \Throwable $e ) {
 			$this->last_error = $e->getMessage();
 			return false;

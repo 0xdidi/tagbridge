@@ -47,8 +47,9 @@ jobs:
           VERSION="${TAG_NAME#v}"
           PHP_VERSION="$(grep -m1 'Version:' tagbridge.php | awk '{print $NF}')"
           STABLE_TAG="$(grep -m1 '^Stable tag:' readme.txt | awk '{print $NF}')"
-          if [ "${PHP_VERSION}" != "${VERSION}" ] || [ "${STABLE_TAG}" != "${VERSION}" ]; then
-            echo "Version mismatch: tag=${VERSION} tagbridge.php=${PHP_VERSION} readme.txt=${STABLE_TAG}" >&2
+          PKG_VERSION="$(php -r 'echo json_decode(file_get_contents("package.json"), true)["version"];')"
+          if [ "${PHP_VERSION}" != "${VERSION}" ] || [ "${STABLE_TAG}" != "${VERSION}" ] || [ "${PKG_VERSION}" != "${VERSION}" ]; then
+            echo "Version mismatch: tag=${VERSION} tagbridge.php=${PHP_VERSION} readme.txt=${STABLE_TAG} package.json=${PKG_VERSION}" >&2
             exit 1
           fi
           echo "VERSION=${VERSION}" >> "${GITHUB_ENV}"

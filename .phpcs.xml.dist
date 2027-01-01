@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <ruleset name="tagbridge">
-	<description>WordPress Coding Standards for the Connect for PostHog plugin.</description>
+	<description>WordPress Coding Standards for the Tagbridge plugin.</description>
 
 	<!-- What to scan. -->
 	<file>.</file>
