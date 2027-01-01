@@ -104,9 +104,12 @@ test('editor changes update the shared preview and restoring defaults resets the
         <button type="button" data-banner-defaults>Restore defaults</button>
         <button type="button" data-banner-device="desktop">Desktop</button>
         <button type="button" data-banner-device="mobile">Mobile</button>
-        <div id="tagbridge-banner-stage" data-device="desktop"></div>`;
+        <div id="tagbridge-banner-stage" class="tagbridge-banner-stage" data-device="desktop"></div>`;
     form.dataset.defaults = JSON.stringify({ layout: 'card', theme: 'light', privacy_url: '',
         background: '#ffffff', text: '#17212b', primary: '#1c4a72', primary_text: '#ffffff' });
+    const style = doc.createElement('style');
+    style.textContent = ['consent', 'banner-editor'].map(name => fs.readFileSync(`assets/css/${name}.css`, 'utf8')).join('\n');
+    doc.head.append(style);
     doc.body.append(form);
     window.eval(fs.readFileSync('assets/js/banner-editor.js', 'utf8'));
     const stage = doc.getElementById('tagbridge-banner-stage');
@@ -127,6 +130,14 @@ test('editor changes update the shared preview and restoring defaults resets the
     assert.equal(layout.value, 'card');
     assert.equal(title.value, '');
     assert.equal(stage.querySelector('h2').textContent, strings.title);
+    const panel = stage.querySelector('.tagbridge-consent-panel');
+    assert.equal(window.getComputedStyle(stage.querySelector('.tagbridge-consent')).getPropertyValue('--tb-consent-inset'), '8px');
+    const action = stage.querySelector('.tagbridge-consent-actions button');
+    assert.equal(window.getComputedStyle(panel).paddingLeft, '16px');
+    assert.equal(window.getComputedStyle(action).flexGrow, '1');
+    click(form, 'Desktop');
+    assert.equal(window.getComputedStyle(panel).paddingLeft, '20px');
+    assert.notEqual(window.getComputedStyle(action).flexGrow, '1');
     assert.equal(doc.cookie, '');
     dom.window.close();
 });

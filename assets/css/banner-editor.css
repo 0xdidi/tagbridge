@@ -21,6 +21,10 @@
 .tagbridge-banner-preview-actions button[aria-pressed="true"]{background:#e8f2fa;border-color:#2271b1}
 .tagbridge-banner-stage{position:relative;width:100%;height:500px;overflow:hidden;background:#f0f2f5;border:1px solid #d6d9de;border-radius:8px;margin:0 auto;isolation:isolate}
 .tagbridge-banner-stage[data-device="mobile"]{width:min(100%,360px);height:580px}
+/* The preview is a narrow stage inside a desktop viewport. Match consent.css at 480px. */
+.tagbridge-banner-stage[data-device="mobile"] .tagbridge-consent{--tb-consent-inset:8px}
+.tagbridge-banner-stage[data-device="mobile"] .tagbridge-consent:not([data-layout="bar"]) .tagbridge-consent-panel{padding:16px}
+.tagbridge-banner-stage[data-device="mobile"] .tagbridge-consent-actions button{flex:1 1 auto}
 .tagbridge-banner-demo{position:absolute;inset:0;padding:28px;display:grid;gap:18px;align-content:start}
 .tagbridge-banner-demo div{background:#fff;border:1px solid #dce0e5;border-radius:6px;height:74px}
 .tagbridge-banner-demo div:first-child{height:30px;width:55%}
