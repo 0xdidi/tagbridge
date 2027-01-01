@@ -16,6 +16,8 @@ Tagbridge is an independent, open-source project and is not affiliated with, end
 | **Microsoft Clarity** (`src/Modules/Clarity/`) | Clarity script with cache-safe WordPress Consent API gating (`clarity("consent", ...)`), optional hashed `clarity("identify")`, custom WordPress/WooCommerce session tags, and `_clck`/`_clsk` cookie registration. |
 | **Webhooks** (`src/Modules/Webhooks/`) | Normalized JSON payloads with optional HMAC-SHA256 signing (`X-Tagbridge-Signature`), per-event toggles, delivery status, and a live test delivery button. |
 
+On fresh installs, **Webhooks** is enabled by default (dormant until an endpoint URL is saved); **PostHog**, **Google Analytics 4**, and **Microsoft Clarity** start disabled until toggled on.
+
 ## Architecture
 
 Three layers with strict boundaries:
