@@ -240,8 +240,7 @@ No data is sent to any external service until you enable an integration and save
 == Upgrade Notice ==
 
 = 2.0.0 =
-* Changed default module states on fresh installs: Webhooks is now enabled by default (dormant until an endpoint URL is saved) and PostHog is disabled until toggled on; existing configured installations preserve their prior state automatically.
-Improves consent and WooCommerce event reliability and adds queued webhook delivery. Delayed order events require recorded checkout consent in consent-enabled modes. Custom webhook fields are no longer forwarded by default; trusted private endpoints require an explicit opt-in.
+PostHog defaults off, Webhooks on (dormant until an endpoint is saved) on fresh installs; existing configured setups keep their state. Delayed order events require recorded checkout consent in consent modes. Custom webhook fields no longer forward by default; private endpoints need opt-in.
 
 = 0.5.0 =
 Adds Google Analytics 4 (gtag.js + Consent Mode v2 + Measurement Protocol), Microsoft Clarity, Contact Form 7 / WPForms / Gravity Forms event tracking, and WooCommerce cart, refund, cancellation, and failed-payment events.
