@@ -12,8 +12,17 @@ use Tagbridge\Platform\Settings\GlobalSettings;
 use Tagbridge\Platform\Privacy\PrivacyGate;
 use Tagbridge\Core\Privacy\ConsentCategory;
 
-if ( ! defined( 'WP_CLI' ) || ! WP_CLI || ! defined( 'TAGBRIDGE_DELIVERY_SMOKE_TEST' ) || ! TAGBRIDGE_DELIVERY_SMOKE_TEST || ! defined( 'TAGBRIDGE_VERSION' ) ) {
+if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) {
 	exit( 1 );
+}
+if ( ! defined( 'TAGBRIDGE_DELIVERY_SMOKE_TEST' ) || ! TAGBRIDGE_DELIVERY_SMOKE_TEST ) {
+	\WP_CLI::error( 'Missing disposable test-site guard constant.' );
+}
+if ( ! defined( 'WP_HTTP_BLOCK_EXTERNAL' ) || ! WP_HTTP_BLOCK_EXTERNAL ) {
+	\WP_CLI::error( 'External HTTP must be blocked for this fixture.' );
+}
+if ( ! defined( 'TAGBRIDGE_VERSION' ) ) {
+	\WP_CLI::error( 'Tagbridge plugin was not loaded by WordPress.' );
 }
 
 $tagbridge_phase = $args[0] ?? '';

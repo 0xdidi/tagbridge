@@ -26,7 +26,8 @@ curl --fail --silent --show-error --location --max-time 60 https://downloads.wor
   "phpVersion": "8.2",
   "plugins": ["https://downloads.wordpress.org/plugin/woocommerce.11.4.2.zip"],
   "mappings": {"wp-content/qa-fixtures":"."},
-  "config": {"WP_MEMORY_LIMIT":"512M","WP_MAX_MEMORY_LIMIT":"512M","WP_DEBUG":true,"WP_DEBUG_LOG":true,"WP_DEBUG_DISPLAY":false,"WP_HTTP_BLOCK_EXTERNAL":true,"DISABLE_WP_CRON":true,"TAGBRIDGE_DELIVERY_SMOKE_TEST":true}
+  "config": {"WP_MEMORY_LIMIT":"512M","WP_MAX_MEMORY_LIMIT":"512M","WP_DEBUG":true,"WP_DEBUG_LOG":true,"WP_DEBUG_DISPLAY":false,"WP_HTTP_BLOCK_EXTERNAL":true,"DISABLE_WP_CRON":true,"TAGBRIDGE_DELIVERY_SMOKE_TEST":true},
+  "env": {"tests":{"config":{"TAGBRIDGE_DELIVERY_SMOKE_TEST":true,"DISABLE_WP_CRON":true,"WP_HTTP_BLOCK_EXTERNAL":true,"WP_MEMORY_LIMIT":"512M","WP_MAX_MEMORY_LIMIT":"512M"}}}
 }
 JSON
   "$wp_env" start
@@ -35,6 +36,8 @@ JSON
   # Only the fixture directory is mounted, allowing WP-CLI to replace the
   # real plugin directory in the disposable site's filesystem.
   wp plugin install /var/www/html/wp-content/qa-fixtures/tagbridge.0.5.0.zip --activate
+  wp plugin is-active tagbridge
+  wp eval 'WP_CLI::log("Upgrade fixture: test guard=" . (defined("TAGBRIDGE_DELIVERY_SMOKE_TEST") && TAGBRIDGE_DELIVERY_SMOKE_TEST ? "yes" : "no") . "; version=" . (defined("TAGBRIDGE_VERSION") ? TAGBRIDGE_VERSION : "not loaded") . "; external HTTP blocked=" . (defined("WP_HTTP_BLOCK_EXTERNAL") && WP_HTTP_BLOCK_EXTERNAL ? "yes" : "no"));'
   wp eval-file /var/www/html/wp-content/qa-fixtures/integration/upgrade-smoke.php seed
   wp plugin install /var/www/html/wp-content/qa-fixtures/tagbridge.zip --force
   wp plugin is-active tagbridge
