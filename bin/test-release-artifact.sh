@@ -26,7 +26,7 @@ curl --fail --silent --show-error --location --max-time 60 https://downloads.wor
   "phpVersion": "8.2",
   "plugins": ["https://downloads.wordpress.org/plugin/woocommerce.11.4.2.zip"],
   "mappings": {"wp-content/qa-fixtures":"."},
-  "config": {"WP_DEBUG":true,"WP_DEBUG_LOG":true,"WP_DEBUG_DISPLAY":false,"WP_HTTP_BLOCK_EXTERNAL":true,"DISABLE_WP_CRON":true,"TAGBRIDGE_DELIVERY_SMOKE_TEST":true}
+  "config": {"WP_MEMORY_LIMIT":"512M","WP_MAX_MEMORY_LIMIT":"512M","WP_DEBUG":true,"WP_DEBUG_LOG":true,"WP_DEBUG_DISPLAY":false,"WP_HTTP_BLOCK_EXTERNAL":true,"DISABLE_WP_CRON":true,"TAGBRIDGE_DELIVERY_SMOKE_TEST":true}
 }
 JSON
   "$wp_env" start

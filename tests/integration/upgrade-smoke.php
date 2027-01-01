@@ -21,12 +21,20 @@ if ( 'seed' === $tagbridge_phase ) {
 	if ( '0.5.0' !== TAGBRIDGE_VERSION ) {
 		\WP_CLI::error( 'The published plugin must be active before upgrade.' );
 	}
+	\WP_CLI::log( 'Published version verified; seeding disabled destination settings.' );
 	// All destinations disabled. The fixture is not a real credential.
 	Options::set_module_enabled( 'posthog', false );
 	Options::set_module_enabled( 'ga4', false );
 	Options::set_module_enabled( 'clarity', false );
 	Options::set_module_enabled( 'webhooks', false );
-	Options::save_module_data( 'ga4', array( 'measurement_id' => 'G-SYNTHETIC', 'api_secret' => 'synthetic+secret/=?&' ) );
+	Options::save_module_data(
+		'ga4',
+		array(
+			'measurement_id' => 'G-SYNTHETIC',
+			'api_secret'     => 'synthetic+secret/=?&',
+		)
+	);
+	\WP_CLI::log( 'Destination settings saved; seeding legacy consent settings.' );
 	GlobalSettings::save(
 		array(
 			'consent_mode'   => 'require',
