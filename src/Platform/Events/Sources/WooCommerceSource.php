@@ -609,10 +609,25 @@ final class WooCommerceSource {
 	/**
 	 * Persist a bounded v2 receipt marker with pre- and post-save fencing.
 	 *
-	 * Cross-table options/order-meta writes cannot be made truly atomic without
-	 * schema changes. Fencing renews the claim and verifies the expected marker
-	 * both before and after saving; destination event-ID deduplication remains
-	 * the residual backstop if another worker races the save window.
+	 * Residual race bound: the unprotected window is between the successful
+	 * pre-save claim renew plus expected-marker check and the post-save claim
+	 * renew (normally milliseconds). It only triggers if the 300s claim lease
+	 * expires inside that window (a >300s stall or equivalent clock skew) AND
+	 * a duplicate callback acquires the claim AND interleaves its marker save.
+	 * Consequences are bounded to this single target/occurrence: either the
+	 * stale save overwrites the replacement marker (resurrecting `remaining`
+	 * for a possible re-dispatch with the same stable event ID, where
+	 * destination event-ID deduplication is the backstop), or both workers
+	 * fail fencing and that target is marked reserved without being sent. The
+	 * stale worker itself never sends after losing the lease because post-save
+	 * renew failure throws before the subscriber is called.
+	 *
+	 * No schema change is made here: unifying claim and receipts into one
+	 * conditional-UPDATE row (or a wp_options CAS receipts row) is a
+	 * source-of-truth migration from order meta (v1/v2/pending markers across
+	 * HPOS and postmeta) needing orphan cleanup, order-deletion handling,
+	 * mixed-version safety during plugin updates, and an upgrade smoke test —
+	 * a separate change, not a drive-by.
 	 *
 	 * @param object             $storage          Isolated order metadata handle.
 	 * @param OrderDeliveryClaim $claim            Active delivery claim.
