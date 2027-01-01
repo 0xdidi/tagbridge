@@ -516,7 +516,7 @@ final class WooCommerceSource {
 		$remaining = array_fill_keys( $targets, 3 );
 		$until     = time() + 86400;
 		$marker    = $claim ? (string) $storage->get_meta( $idempotency_meta ) : '';
-		if ( str_starts_with( $marker, 'receipts:v2:' ) ) {
+		if ( 0 === strpos( $marker, 'receipts:v2:' ) ) {
 			$state = json_decode( substr( $marker, 12 ), true );
 			if ( ! is_int( $state['until'] ?? null ) || $state['until'] <= time() || ! is_array( $state['remaining'] ?? null ) ) {
 				return;
@@ -528,13 +528,13 @@ final class WooCommerceSource {
 					return;
 				}
 			}
-		} elseif ( str_starts_with( $marker, 'receipts:' ) ) {
+		} elseif ( 0 === strpos( $marker, 'receipts:' ) ) {
 			$prior = json_decode( substr( $marker, 9 ) );
-			if ( ! is_array( $prior ) || ! array_is_list( $prior ) || array_filter( $prior, 'is_string' ) !== $prior ) {
+			if ( ! is_array( $prior ) || array_values( $prior ) !== $prior || array_filter( $prior, 'is_string' ) !== $prior ) {
 				return;
 			}
 			$remaining = array_diff_key( $remaining, array_flip( $prior ) );
-		} elseif ( '' !== $marker && ( ! str_starts_with( $marker, 'pending:' ) || (int) substr( $marker, 8 ) > time() - OrderDeliveryClaim::TTL ) ) {
+		} elseif ( '' !== $marker && ( 0 !== strpos( $marker, 'pending:' ) || (int) substr( $marker, 8 ) > time() - OrderDeliveryClaim::TTL ) ) {
 			return;
 		}
 		$receipts = array_diff( $targets, array_keys( $remaining ) );
