@@ -56,7 +56,7 @@ Browse upcoming modules inside the Integrations Hub and optionally enable local 
 
 1. Install and activate **Tagbridge** from Plugins -> Add New (or upload `tagbridge.zip`).
 2. In the WordPress admin, open **Tagbridge** to view the **Integrations Hub**.
-3. Toggle on the integrations you want to use (**PostHog**, **Google Analytics 4**, **Microsoft Clarity**, or **Webhooks**) and click **Configure**.
+3. **Webhooks** is enabled by default (and sends nothing until you save an endpoint URL). Toggle on any analytics integrations you want to use (**PostHog**, **Google Analytics 4**, or **Microsoft Clarity**) and click **Configure**.
 4. Enter each integration's credentials and save. Built-in connection checks confirm your setup before or right after saving.
 5. Open **Privacy & Settings** to configure WordPress Consent API mode, Do Not Track, and excluded user roles across all enabled integrations.
 
@@ -84,7 +84,7 @@ Yes. Choose **Self-hosted or reverse proxy** in PostHog settings and enter your 
 
 = Can I send WordPress and WooCommerce events to Zapier, Make, n8n, or my own API? =
 
-Yes. Enable the **Webhooks** integration, enter your HTTPS endpoint URL (and an optional HMAC-SHA256 signing secret), pick the events you want to forward, and click **Send test webhook** to verify delivery.
+Yes. **Webhooks** is enabled by default and sends nothing until an endpoint is saved. Open **Webhooks**, enter your HTTPS endpoint URL (and an optional HMAC-SHA256 signing secret), pick the events you want to forward, and click **Send test webhook** to verify delivery.
 
 == Screenshots ==
 
@@ -133,6 +133,9 @@ No data is sent to any external service until you enable an integration and save
 * **Local launch alerts:** Selecting **Notify me** on a Coming soon integration stores only the integration slug locally in your WordPress `tagbridge` option; zero external calls are made.
 
 == Changelog ==
+
+= Unreleased =
+* Changed default module states on fresh installs: Webhooks is now enabled by default (dormant until an endpoint URL is saved) and PostHog is disabled until toggled on; existing configured installations preserve their prior state automatically.
 
 = 0.5.0 =
 * Google Analytics 4 integration: loads `gtag.js` with cache-safe Google Consent Mode v2 synchronized to the WordPress Consent API, optional hashed User-ID, `_ga` client-ID stitching into HPOS order meta, server-side Measurement Protocol delivery (`purchase`, `refund`, `begin_checkout`, `view_item`, `add_to_cart`, `view_cart`, `login`, `sign_up`, `generate_lead`), and a `/debug/mp/collect` validation check.

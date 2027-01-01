@@ -89,7 +89,7 @@ final class Plugin {
 		$manifest = array(
 			'posthog'  => array(
 				'class'            => PostHogModule::class,
-				'default'          => true,
+				'default'          => false,
 				'label'            => static function () {
 					return __( 'PostHog', 'tagbridge' );
 				},
@@ -102,7 +102,7 @@ final class Plugin {
 			),
 			'webhooks' => array(
 				'class'            => WebhooksModule::class,
-				'default'          => false,
+				'default'          => true,
 				'label'            => static function () {
 					return __( 'Webhooks', 'tagbridge' );
 				},
@@ -185,6 +185,7 @@ final class Plugin {
 		$this->booted = true;
 
 		Options::maybe_migrate_autoload();
+		Options::maybe_migrate_module_defaults();
 		PrivacyGate::register();
 
 		$registry = $this->registry();

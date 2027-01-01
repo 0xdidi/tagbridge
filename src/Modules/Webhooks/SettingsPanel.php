@@ -50,7 +50,7 @@ final class SettingsPanel {
 	 */
 	public function render() {
 		$configured    = Settings::is_configured();
-		$enabled       = Options::is_module_enabled( $this->id );
+		$enabled       = Options::is_module_enabled( $this->id, true );
 		$endpoint_url  = Settings::endpoint_url();
 		$has_secret    = '' !== Settings::secret();
 		$events        = Settings::events();
