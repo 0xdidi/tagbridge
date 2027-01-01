@@ -15,7 +15,15 @@ permissions:
   contents: write
 
 jobs:
+  compatibility:
+    uses: ./.github/workflows/wordpress-compat.yml
+    with:
+      target_ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+    permissions:
+      contents: read
+
   release:
+    needs: compatibility
     name: Build & Publish GitHub Release
     runs-on: ubuntu-latest
     steps:
@@ -47,9 +55,9 @@ jobs:
           VERSION="${TAG_NAME#v}"
           PHP_VERSION="$(grep -m1 'Version:' tagbridge.php | awk '{print $NF}')"
           STABLE_TAG="$(grep -m1 '^Stable tag:' readme.txt | awk '{print $NF}')"
-          PKG_VERSION="$(php -r 'echo json_decode(file_get_contents("package.json"), true)["version"];')"
-          if [ "${PHP_VERSION}" != "${VERSION}" ] || [ "${STABLE_TAG}" != "${VERSION}" ] || [ "${PKG_VERSION}" != "${VERSION}" ]; then
-            echo "Version mismatch: tag=${VERSION} tagbridge.php=${PHP_VERSION} readme.txt=${STABLE_TAG} package.json=${PKG_VERSION}" >&2
+          PACKAGE_VERSION="$(php -r 'echo json_decode(file_get_contents("package.json"), true)["version"];')"
+          if [ "${PHP_VERSION}" != "${VERSION}" ] || [ "${STABLE_TAG}" != "${VERSION}" ] || [ "${PACKAGE_VERSION}" != "${VERSION}" ]; then
+            echo "Version mismatch: tag=${VERSION} tagbridge.php=${PHP_VERSION} readme.txt=${STABLE_TAG} package.json=${PACKAGE_VERSION}" >&2
             exit 1
           fi
           echo "VERSION=${VERSION}" >> "${GITHUB_ENV}"
@@ -73,7 +81,7 @@ jobs:
           REQ_WP="$(grep -m1 '^Requires at least:' readme.txt | awk '{print $NF}')"
           TESTED_WP="$(grep -m1 '^Tested up to:' readme.txt | awk '{print $NF}')"
           cat > /tmp/release-notes.md <<EOF
-          Modular analytics, tracking, and webhooks platform for WordPress (PostHog, Google Analytics 4, Microsoft Clarity, and Webhooks).
+          WordPress and WooCommerce integration platform for analytics, conversion tracking, consent, and automation.
 
           Install: download \`tagbridge.zip\` below and upload it via Plugins -> Add New -> Upload Plugin (or install directly from WordPress.org).
 
@@ -81,7 +89,7 @@ jobs:
 
           ${CHANGELOG}
 
-          Requires PHP ${REQ_PHP:-8.2}+ and WordPress ${REQ_WP:-5.8}+. WooCommerce optional. Tested up to WordPress ${TESTED_WP:-7.0}.
+          Requires PHP ${REQ_PHP:-8.2}+ and WordPress ${REQ_WP:-5.8}+. WooCommerce optional. Tested up to WordPress ${TESTED_WP}.
           EOF
 
       - name: Publish GitHub Release

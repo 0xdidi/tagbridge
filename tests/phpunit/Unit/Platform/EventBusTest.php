@@ -9,6 +9,7 @@ namespace Tagbridge\Tests\Unit\Platform;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
+use Brain\Monkey\Filters;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Tagbridge\Core\Events\Event;
@@ -232,6 +233,132 @@ final class EventBusTest extends TestCase {
 
 		$this->assertFalse( $seen['stats'] );
 		$this->assertArrayNotHasKey( 'ads', $seen );
+	}
+
+	public function test_missing_snapshot_is_not_consent_but_empty_snapshot_is() {
+		Functions\when( 'get_option' )->justReturn(
+			array( 'global' => array( 'consent_mode' => Policy::CONSENT_REQUIRE ) )
+		);
+
+		$received = array();
+		$bus      = new EventBus();
+		$bus->subscribe(
+			$this->make_subscriber(
+				'stats',
+				ConsentCategory::STATISTICS,
+				function ( Event $event ) use ( &$received ) {
+					$received[] = $event->id();
+				}
+			)
+		);
+
+		$bus->dispatch( new Event( 'order_completed', array(), array( 'skip_session_consent' => true ), 'missing' ) );
+		$bus->dispatch(
+			new Event(
+				'order_completed',
+				array(),
+				array(
+					'skip_session_consent'      => true,
+					'denied_consent_categories' => 'invalid',
+				),
+				'invalid'
+			)
+		);
+		$bus->dispatch(
+			new Event(
+				'order_completed',
+				array(),
+				array(
+					'skip_session_consent'      => true,
+					'denied_consent_categories' => array(),
+				),
+				'granted'
+			)
+		);
+		$this->assertSame( array( 'granted' ), $received );
+	}
+
+	public function test_cookieless_mode_does_not_send_server_events_before_live_consent() {
+		Functions\when( 'get_option' )->justReturn(
+			array( 'global' => array( 'consent_mode' => Policy::CONSENT_COOKIELESS ) )
+		);
+
+		$received = array();
+		$bus      = new EventBus();
+		$bus->subscribe(
+			$this->make_subscriber(
+				'ads',
+				ConsentCategory::MARKETING,
+				function ( Event $event ) use ( &$received ) {
+					$received[] = $event->id();
+				}
+			)
+		);
+
+		$bus->dispatch( new Event( 'product_viewed', array(), array(), 'denied' ) );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
+		Functions\when( 'wp_has_consent' )->justReturn( true );
+		$bus->dispatch( new Event( 'product_viewed', array(), array(), 'granted' ) );
+
+		$this->assertSame( array( 'granted' ), $received );
+	}
+
+	public function test_consent_required_blocks_when_no_provider_is_available() {
+		Functions\when( 'get_option' )->justReturn(
+			array( 'global' => array( 'consent_mode' => Policy::CONSENT_REQUIRE ) )
+		);
+		Filters\expectApplied( 'tagbridge_consent_api_active' )->andReturn( false );
+
+		$called = false;
+		$bus    = new EventBus();
+		$bus->subscribe(
+			$this->make_subscriber(
+				'stats',
+				ConsentCategory::STATISTICS,
+				function () use ( &$called ) {
+					$called = true;
+				}
+			)
+		);
+
+		$bus->dispatch( new Event( 'product_viewed' ) );
+		$this->assertFalse( $called );
+	}
+
+	public function test_acceptance_counts_only_eligible_subscribers() {
+		Functions\when( 'get_option' )->justReturn( array( 'global' => array( 'consent_mode' => Policy::CONSENT_REQUIRE ) ) );
+		$bus   = new EventBus();
+		$event = new Event( 'product_viewed' );
+		$this->assertSame( 0, $bus->dispatch( $event ) );
+		$bus->subscribe(
+			$this->make_subscriber(
+				'rejected',
+				ConsentCategory::STATISTICS,
+				static function () {
+					return false;
+				}
+			)
+		);
+		$bus->subscribe(
+			$this->make_subscriber(
+				'denied',
+				ConsentCategory::MARKETING,
+				static function () {
+					return true;
+				}
+			)
+		);
+		$this->assertSame( 0, $bus->dispatch( $event ) );
+		$bus->subscribe(
+			$this->make_subscriber(
+				'accepted',
+				ConsentCategory::STATISTICS,
+				static function () {
+					return true;
+				}
+			)
+		);
+		$this->assertSame( 1, $bus->dispatch( $event ) );
 	}
 
 	public function test_counts_only_accepted_subscribers() {

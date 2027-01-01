@@ -127,8 +127,7 @@ final class FormsSource {
 	 * @return void
 	 */
 	public function on_gravity_forms_submitted( $entry, $form ) {
-		unset( $entry );
-		if ( ! is_array( $form ) ) {
+		if ( ! is_array( $form ) || ( is_array( $entry ) && 'spam' === ( $entry['status'] ?? '' ) ) ) {
 			return;
 		}
 

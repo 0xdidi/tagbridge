@@ -11,9 +11,9 @@ use Tagbridge\Core\Events\Event;
 use Tagbridge\Core\Events\Schema;
 use Tagbridge\Core\Privacy\ConsentCategory;
 use Tagbridge\Core\Privacy\Policy;
-use Tagbridge\Platform\Settings\GlobalSettings;
 use Tagbridge\Platform\Events\EventBus;
 use Tagbridge\Platform\Privacy\PrivacyGate;
+use Tagbridge\Platform\Settings\GlobalSettings;
 
 /**
  * Emits normalized WooCommerce events onto the shared EventBus.
@@ -334,7 +334,8 @@ final class WooCommerceSource {
 					'order_id' => (int) $order->get_id(),
 					'order'    => $order,
 					'user_id'  => $customer_id,
-				)
+				),
+				self::order_event_id( $order, Schema::CHECKOUT_STARTED )
 			)
 		);
 	}
@@ -579,7 +580,7 @@ final class WooCommerceSource {
 					'denied_consent_categories' => $denied_consent,
 					'excluded'                  => false,
 				),
-				'' !== $idempotency_meta ? 'wc_' . $event_name . '_' . (int) $order->get_id() . ( isset( $extra_properties['refund_id'] ) ? '_' . (int) $extra_properties['refund_id'] : '' ) : ''
+				'' !== $idempotency_meta ? self::order_event_id( $order, $event_name, (int) ( $extra_properties['refund_id'] ?? 0 ) ) : ''
 			),
 			$receipts,
 			null,
@@ -674,21 +675,39 @@ final class WooCommerceSource {
 	}
 
 	/**
+	 * Stable ID for a unique WooCommerce lifecycle occurrence.
+	 *
+	 * Duplicate callbacks may race before a tracking marker is saved. The same
+	 * ID lets supported destinations deduplicate that occurrence independently.
+	 *
+	 * @param object $order      WooCommerce order.
+	 * @param string $event_name Canonical event name.
+	 * @param int    $refund_id  Refund id, when applicable.
+	 * @return string
+	 */
+	private static function order_event_id( $order, $event_name, $refund_id = 0 ) {
+		return Event::stable_id(
+			wp_salt( 'auth' ) . '|site:' . get_current_blog_id(),
+			'woocommerce:' . (int) $order->get_id() . ':' . $event_name . ':' . (int) $refund_id
+		);
+	}
+
+	/**
 	 * Denied consent categories for an order, failing closed with no snapshot.
 	 *
 	 * Orders that never went through checkout snapshotting (admin-created,
 	 * API, subscription renewal, imported, pre-plugin) have no consent
-	 * evidence. In Require/Cookieless mode every category counts as denied
-	 * for them; only Off mode tracks them unconditionally.
+	 * evidence. In Require/Cookieless mode missing metadata returns null so
+	 * EventBus and destinations fail closed; only Off mode tracks them.
 	 *
 	 * @param object $order WC_Order instance.
-	 * @return string[]
+	 * @return string[]|null
 	 */
 	private function snapshot_denied_categories( $order ) {
 		$denied = $order->get_meta( self::ORDER_DENIED_CONSENT_META );
 		// A legacy checkout tracking timestamp alone is not evidence of consent.
-		if ( ! is_array( $denied ) || ( empty( $denied ) && '1' !== (string) $order->get_meta( self::ORDER_CONSENT_SNAPSHOT_META ) ) ) {
-			return ConsentCategory::all();
+		if ( ! is_array( $denied ) ) {
+			return null;
 		}
 
 		return $denied;
@@ -761,6 +780,10 @@ final class WooCommerceSource {
 					'quantity'   => $qty,
 					'price'      => round( $line_tot / $qty, 2 ),
 				);
+
+				if ( method_exists( $item, 'get_variation_id' ) && (int) $item->get_variation_id() > 0 ) {
+					$entry['variation_id'] = (int) $item->get_variation_id();
+				}
 
 				if ( $product && method_exists( $product, 'get_sku' ) ) {
 					$sku = (string) $product->get_sku();

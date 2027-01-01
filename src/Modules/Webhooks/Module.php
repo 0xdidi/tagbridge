@@ -9,6 +9,7 @@ namespace Tagbridge\Modules\Webhooks;
 
 use Tagbridge\Core\Events\Event;
 use Tagbridge\Core\Privacy\ConsentCategory;
+use Tagbridge\Platform\Admin\SettingsPage;
 use Tagbridge\Platform\Modules\ConfigurableModule;
 use Tagbridge\Platform\Modules\EventSubscriberInterface;
 
@@ -99,6 +100,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 */
 	public function boot() {
 		add_action( 'admin_post_' . self::ACTION_TEST, array( $this, 'handle_test_webhook' ) );
+		Queue::register();
 	}
 
 	/**
@@ -144,7 +146,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			60
 		);
 
-		wp_safe_redirect( admin_url( 'admin.php?page=tagbridge&module=' . self::ID ) );
+		wp_safe_redirect( SettingsPage::module_url( self::ID ) );
 		exit;
 	}
 

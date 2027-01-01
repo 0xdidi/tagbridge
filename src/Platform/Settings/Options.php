@@ -81,7 +81,7 @@ final class Options {
 	private static function persist( array $all ) {
 		$all['_autoload_migrated'] = 1;
 		update_option( self::OPTION_KEY, $all, false );
-		self::$cache = $all;
+		self::$cache = null;
 	}
 
 	/**
@@ -98,7 +98,6 @@ final class Options {
 		if ( empty( $all ) || ! empty( $all['_autoload_migrated'] ) ) {
 			return;
 		}
-		$all['_autoload_migrated'] = 1;
 		self::persist( $all );
 	}
 
@@ -150,6 +149,23 @@ final class Options {
 		// on a fresh install are never mistaken for a pre-change configuration.
 		$all['_module_defaults_migrated'] = 1;
 		self::persist( $all );
+	}
+
+	/**
+	 * Whether the stored settings contain any site/user data beyond internal
+	 * migration marker keys (prefixed with '_').
+	 *
+	 * @param array<string,mixed>|null $all Optional settings array; reads stored options when null.
+	 * @return bool
+	 */
+	public static function has_stored_settings( ?array $all = null ) {
+		$data = null === $all ? self::all() : $all;
+		foreach ( array_keys( $data ) as $key ) {
+			if ( ! is_string( $key ) || 0 !== strpos( $key, '_' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

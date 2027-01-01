@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       Tagbridge – Analytics, Tracking & Webhooks
  * Plugin URI:        https://github.com/0xdidi/tagbridge
- * Description:       Modular analytics, tracking, and webhooks for WordPress. Connect PostHog, Google Analytics 4, Microsoft Clarity, and Webhooks with one privacy layer.
- * Version:           0.5.0
+ * Description:       WordPress & WooCommerce analytics, conversion tracking, session replay and webhooks. PostHog, GA4, Meta Pixel, Clarity, Klaviyo and more.
+ * Version:           2.0.0
  * Requires at least: 5.8
  * Requires PHP:      8.2
  * Author:            Great Anthony
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'TAGBRIDGE_VERSION', '0.5.0' );
+define( 'TAGBRIDGE_VERSION', '2.0.0' );
 define( 'TAGBRIDGE_FILE', __FILE__ );
 define( 'TAGBRIDGE_DIR', plugin_dir_path( __FILE__ ) );
 define( 'TAGBRIDGE_URL', plugin_dir_url( __FILE__ ) );

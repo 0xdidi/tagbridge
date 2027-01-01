@@ -59,7 +59,7 @@ find "${SVN_DIR}/trunk" -depth -name ".*" ! -name "." ! -name ".." -exec rm -rf 
 echo "==> Copying plugin directory assets..."
 mkdir -p "${SVN_DIR}/assets"
 if [ -d "$PLUGIN_DIR/.wordpress-org" ]; then
-    cp "$PLUGIN_DIR/.wordpress-org/"* "${SVN_DIR}/assets/" 2>/dev/null || true
+    cp -R "$PLUGIN_DIR/.wordpress-org/." "${SVN_DIR}/assets/"
 fi
 
 echo "==> Creating tag ${PLUGIN_VERSION}..."

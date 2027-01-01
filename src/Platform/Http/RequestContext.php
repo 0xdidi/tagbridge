@@ -13,6 +13,30 @@ namespace Tagbridge\Platform\Http;
 final class RequestContext {
 
 	/**
+	 * Check a first-party POST with a custom non-simple request header.
+	 *
+	 * @param array  $server Request headers.
+	 * @param string $home Site URL.
+	 * @param string $header Required custom header key.
+	 * @return bool
+	 */
+	public static function same_origin_post( array $server, $home, $header ) {
+		if ( 'POST' !== ( $server['REQUEST_METHOD'] ?? '' ) || '1' !== ( $server[ $header ] ?? '' ) ) {
+			return false;
+		}
+		$parts = wp_parse_url( $home );
+		if ( ! is_array( $parts ) || empty( $parts['host'] ) || ! in_array( $parts['scheme'] ?? '', array( 'http', 'https' ), true ) ) {
+			return false;
+		}
+		$origin   = $parts['scheme'] . '://' . $parts['host'] . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' );
+		$provided = $server['HTTP_ORIGIN'] ?? '';
+		if ( '' !== $provided && ( ! is_string( $provided ) || $origin !== $provided ) ) {
+			return false;
+		}
+		return in_array( $server['HTTP_SEC_FETCH_SITE'] ?? 'same-origin', array( 'same-origin', 'none' ), true );
+	}
+
+	/**
 	 * Resolve the visitor IP across CDNs and reverse proxies.
 	 *
 	 * @param array<string,mixed>|null $server Optional server array (defaults to $_SERVER).

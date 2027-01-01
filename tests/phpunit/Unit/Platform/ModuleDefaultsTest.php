@@ -13,22 +13,34 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Tagbridge\Core\Events\Event;
 use Tagbridge\Core\Events\Schema;
+use Tagbridge\Core\Privacy\Policy;
+use Tagbridge\Modules\PostHog\Module as PostHogModule;
+use Tagbridge\Modules\PostHog\Settings as PostHogSettings;
 use Tagbridge\Modules\Webhooks\Dispatcher;
+use Tagbridge\Modules\Webhooks\Queue;
 use Tagbridge\Modules\Webhooks\Settings as WebhooksSettings;
+use Tagbridge\Platform\Admin\Onboarding;
 use Tagbridge\Platform\Modules\Registry;
 use Tagbridge\Platform\Plugin;
+use Tagbridge\Platform\Settings\GlobalSettings;
 use Tagbridge\Platform\Settings\Options;
 
 #[CoversClass( Options::class )]
 #[CoversClass( Plugin::class )]
 #[CoversClass( Registry::class )]
 #[CoversClass( Dispatcher::class )]
+#[CoversClass( Queue::class )]
+#[CoversClass( PostHogModule::class )]
+#[CoversClass( Onboarding::class )]
+#[CoversClass( GlobalSettings::class )]
 final class ModuleDefaultsTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
 		Options::flush_cache();
+		GlobalSettings::flush_cache();
+		PostHogSettings::flush_cache();
 		WebhooksSettings::flush_cache();
 
 		Functions\when( '__' )->returnArg();
@@ -42,6 +54,8 @@ final class ModuleDefaultsTest extends TestCase {
 
 	protected function tearDown(): void {
 		Options::flush_cache();
+		GlobalSettings::flush_cache();
+		PostHogSettings::flush_cache();
 		WebhooksSettings::flush_cache();
 		Monkey\tearDown();
 		parent::tearDown();
@@ -52,8 +66,8 @@ final class ModuleDefaultsTest extends TestCase {
 		$writes = array();
 
 		Functions\when( 'get_option' )->alias(
-			static function () use ( &$stored ) {
-				return $stored;
+			static function ( $key, $default_value = false ) use ( &$stored ) {
+				return Options::OPTION_KEY === $key ? $stored : $default_value;
 			}
 		);
 		Functions\when( 'update_option' )->alias(
@@ -78,15 +92,17 @@ final class ModuleDefaultsTest extends TestCase {
 		$this->assertArrayNotHasKey( 'modules', $stored );
 
 		$registry = Plugin::instance()->registry();
-		$this->assertFalse( $registry->meta( 'posthog' )['default'] );
 		$this->assertTrue( $registry->meta( 'webhooks' )['default'] );
-		$this->assertFalse( $registry->meta( 'ga4' )['default'] );
-		$this->assertFalse( $registry->meta( 'clarity' )['default'] );
-
-		$this->assertFalse( $registry->is_enabled( 'posthog' ) );
 		$this->assertTrue( $registry->is_enabled( 'webhooks' ) );
-		$this->assertFalse( $registry->is_enabled( 'ga4' ) );
-		$this->assertFalse( $registry->is_enabled( 'clarity' ) );
+
+		foreach ( array( 'posthog', 'ga4', 'meta-capi', 'slack', 'klaviyo', 'plausible', 'intercom', 'clarity' ) as $id ) {
+			$this->assertFalse( $registry->meta( $id )['default'], $id . ' should default to false.' );
+			$this->assertFalse( $registry->is_enabled( $id ), $id . ' should start disabled.' );
+		}
+
+		$this->assertTrue( Onboarding::is_fresh() );
+		$this->assertTrue( Onboarding::should_show() );
+		$this->assertSame( 'auto', GlobalSettings::all()['consent_provider'] );
 	}
 
 	public function test_configured_posthog_without_toggle_seeds_posthog_true() {
@@ -353,8 +369,8 @@ final class ModuleDefaultsTest extends TestCase {
 		$stored = array();
 
 		Functions\when( 'get_option' )->alias(
-			static function () use ( &$stored ) {
-				return $stored;
+			static function ( $key, $default_value = false ) use ( &$stored ) {
+				return Options::OPTION_KEY === $key ? $stored : $default_value;
 			}
 		);
 		Functions\when( 'update_option' )->alias(
@@ -365,6 +381,9 @@ final class ModuleDefaultsTest extends TestCase {
 			}
 		);
 		Functions\expect( 'wp_remote_post' )->never();
+		Functions\expect( 'wp_safe_remote_post' )->never();
+		Functions\expect( 'wp_json_encode' )->never();
+		Functions\expect( 'set_transient' )->never();
 
 		Options::maybe_migrate_module_defaults();
 
@@ -377,5 +396,117 @@ final class ModuleDefaultsTest extends TestCase {
 		$sync_result = Dispatcher::send( $event, true );
 		$this->assertFalse( $sync_result['ok'] );
 		$this->assertSame( 0, $sync_result['code'] );
+
+		$this->assertFalse( Queue::enqueue( $event ) );
+	}
+
+	public function test_default_on_webhooks_queue_can_send_and_settings_changed() {
+		$stored = array(
+			'_module_defaults_migrated' => 1,
+			'webhooks'                  => array(
+				'endpoint_url' => 'https://hooks.example.com/in',
+			),
+			'global'                    => array(
+				'consent_mode'     => Policy::CONSENT_OFF,
+				'consent_provider' => 'native',
+			),
+		);
+
+		Functions\when( 'get_option' )->alias(
+			static function ( $key, $default_value = false ) use ( &$stored ) {
+				return Options::OPTION_KEY === $key ? $stored : $default_value;
+			}
+		);
+		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
+		Functions\when( 'wp_salt' )->justReturn( 'synthetic-salt' );
+
+		$row = array(
+			'event_name'  => Schema::ORDER_COMPLETED,
+			'fingerprint' => Queue::fingerprint(),
+		);
+		$this->assertTrue( Queue::can_send( $row ) );
+
+		Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( Queue::HOOK );
+		Functions\expect( 'update_option' )->once()->with( Queue::EPOCH_KEY, \Mockery::type( 'string' ), false );
+		Functions\expect( 'delete_transient' )->twice();
+
+		// Unrelated option slice change with no explicit webhooks toggle must not stop the queue.
+		$with_other_change           = $stored;
+		$with_other_change['global'] = $stored['global'];
+		$with_other_change['ga4']    = array( 'measurement_id' => 'G-TEST' );
+		Queue::settings_changed( $stored, $with_other_change );
+
+		// Explicitly disabling webhooks must stop the queue.
+		$disabled                        = $stored;
+		$disabled['modules']['webhooks'] = false;
+		Queue::settings_changed( $stored, $disabled );
+	}
+
+	public function test_posthog_destination_defaults_to_disabled() {
+		$stored = array(
+			'_module_defaults_migrated' => 1,
+			'posthog'                   => array(
+				'project_api_key' => 'phc_new_install',
+				'server_events'   => array(
+					'enabled'         => true,
+					'order_completed' => true,
+				),
+			),
+			'global'                    => array(
+				'consent_mode'     => Policy::CONSENT_OFF,
+				'consent_provider' => 'native',
+			),
+		);
+
+		Functions\when( 'get_option' )->alias(
+			static function ( $key, $default_value = false ) use ( &$stored ) {
+				return Options::OPTION_KEY === $key ? $stored : $default_value;
+			}
+		);
+		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
+		Functions\when( 'wp_salt' )->justReturn( 'synthetic-salt' );
+
+		$destination = PostHogModule::destination();
+		$event       = new Event( Schema::ORDER_COMPLETED, array( 'order_id' => 99 ) );
+		$row         = array(
+			'event_name'  => Schema::ORDER_COMPLETED,
+			'fingerprint' => $destination->fingerprint(),
+		);
+
+		$this->assertFalse( $destination->enqueue( $event, array( 'event' => 'order_completed' ) ) );
+		$this->assertFalse( $destination->can_send( $row ) );
+
+		$stored['modules'] = array( 'posthog' => true );
+		Options::flush_cache();
+		$this->assertTrue( $destination->can_send( $row ) );
+	}
+
+	public function test_onboarding_apply_selection_treats_marker_only_options_as_fresh() {
+		$marker_only = array(
+			'_autoload_migrated'        => 1,
+			'_module_defaults_migrated' => 1,
+		);
+		$known       = array( 'posthog', 'webhooks', 'ga4' );
+		$next        = Onboarding::apply_selection( $marker_only, $known, array( 'ga4' ), array( 'webhooks' ) );
+
+		$this->assertSame( 1, $next['_autoload_migrated'] );
+		$this->assertSame( 1, $next['_module_defaults_migrated'] );
+		$this->assertSame(
+			array(
+				'consent_mode'     => Policy::CONSENT_REQUIRE,
+				'consent_provider' => 'auto',
+			),
+			$next['global']
+		);
+		$this->assertSame(
+			array(
+				'posthog'  => false,
+				'webhooks' => false,
+				'ga4'      => true,
+			),
+			$next['modules']
+		);
+		$this->assertSame( array( 'ga4' ), $next['onboarding']['selected'] );
+		$this->assertSame( 'active', $next['onboarding']['status'] );
 	}
 }

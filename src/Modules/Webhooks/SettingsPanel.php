@@ -8,6 +8,7 @@
 namespace Tagbridge\Modules\Webhooks;
 
 use Tagbridge\Core\Events\Schema;
+use Tagbridge\Platform\Delivery\Store;
 use Tagbridge\Platform\Settings\Options;
 
 /**
@@ -40,6 +41,7 @@ final class SettingsPanel {
 		return array(
 			'endpoint' => __( 'Endpoint', 'tagbridge' ),
 			'events'   => __( 'Events', 'tagbridge' ),
+			'activity' => __( 'Activity', 'tagbridge' ),
 		);
 	}
 
@@ -102,7 +104,7 @@ final class SettingsPanel {
 							placeholder="https://hooks.example.com/tagbridge"
 						/>
 						<p class="tagbridge-help tagbridge-help--field">
-							<?php esc_html_e( 'Must be a valid https:// or http:// URL that accepts POST JSON requests.', 'tagbridge' ); ?>
+							<?php esc_html_e( 'Enter an HTTPS endpoint that accepts POST JSON. Redirects are not followed.', 'tagbridge' ); ?>
 						</p>
 					</div>
 
@@ -128,6 +130,15 @@ final class SettingsPanel {
 							</label></p>
 						<?php endif; ?>
 					</div>
+					<?php
+					$this->row(
+						'allow_private_endpoint',
+						null,
+						__( 'Allow trusted private endpoints', 'tagbridge' ),
+						__( 'Enable only for a trusted endpoint on your internal network. This bypasses WordPress public URL safety checks.', 'tagbridge' ),
+						Settings::allow_private_endpoint()
+					);
+					?>
 				</div>
 			</section>
 
@@ -204,6 +215,56 @@ final class SettingsPanel {
 				</div>
 			</section>
 		</div>
+
+		<div class="tagbridge-panel" id="tagbridge-panel-<?php echo esc_attr( $this->id ); ?>-activity" role="tabpanel" aria-labelledby="tagbridge-tab-<?php echo esc_attr( $this->id ); ?>-activity" tabindex="0" hidden>
+			<section class="tagbridge-card">
+				<div class="tagbridge-card__head">
+					<h2 class="tagbridge-card__title"><?php esc_html_e( 'Recent deliveries', 'tagbridge' ); ?></h2>
+				</div>
+				<div class="tagbridge-card__body">
+					<p class="tagbridge-help"><?php esc_html_e( 'Webhooks are sent in the background by WP-Cron. Failed requests are retried when appropriate. Accepted means the endpoint returned HTTP 2xx.', 'tagbridge' ); ?></p>
+					<?php if ( get_transient( Queue::ERROR_KEY ) ) : ?>
+						<p class="tagbridge-help"><?php esc_html_e( 'A recent event could not be queued. Check database permissions, queue capacity, and event size.', 'tagbridge' ); ?></p>
+					<?php endif; ?>
+					<?php $activity = Store::recent( $this->id ); ?>
+					<?php if ( empty( $activity ) ) : ?>
+						<p><?php esc_html_e( 'No delivery history yet.', 'tagbridge' ); ?></p>
+					<?php else : ?>
+						<div style="overflow-x:auto">
+							<table class="widefat striped">
+								<thead><tr>
+									<th scope="col"><?php esc_html_e( 'Event', 'tagbridge' ); ?></th>
+									<th scope="col"><?php esc_html_e( 'Status', 'tagbridge' ); ?></th>
+									<th scope="col"><?php esc_html_e( 'Attempts', 'tagbridge' ); ?></th>
+									<th scope="col"><?php esc_html_e( 'HTTP', 'tagbridge' ); ?></th>
+									<th scope="col"><?php esc_html_e( 'Updated', 'tagbridge' ); ?></th>
+								</tr></thead>
+								<tbody>
+								<?php
+								$labels = array(
+									'queued'     => __( 'Queued', 'tagbridge' ),
+									'processing' => __( 'Sending', 'tagbridge' ),
+									'accepted'   => __( 'Accepted', 'tagbridge' ),
+									'failed'     => __( 'Failed', 'tagbridge' ),
+									'skipped'    => __( 'Skipped', 'tagbridge' ),
+								);
+								foreach ( $activity as $row ) :
+									?>
+									<tr>
+										<td><strong><?php echo esc_html( $row['event_name'] ); ?></strong><br><code><?php echo esc_html( $row['event_id'] ); ?></code></td>
+										<td><?php echo esc_html( $labels[ $row['status'] ] ?? $row['status'] ); ?></td>
+										<td><?php echo esc_html( (string) $row['attempts'] ); ?></td>
+										<td><?php echo esc_html( (int) $row['http_code'] > 0 ? $row['http_code'] : '—' ); ?></td>
+										<td><?php echo esc_html( wp_date( 'M j, H:i', (int) $row['updated_at'] ) ); ?></td>
+									</tr>
+								<?php endforeach; ?>
+								</tbody>
+							</table>
+						</div>
+					<?php endif; ?>
+				</div>
+			</section>
+		</div>
 		<?php
 	}
 
@@ -243,11 +304,11 @@ final class SettingsPanel {
 	/**
 	 * Render a settings row with a toggle switch.
 	 *
-	 * @param string $group   Settings group.
-	 * @param string $name    Setting key.
-	 * @param string $label   Visible label.
-	 * @param string $help    Help description.
-	 * @param bool   $checked Whether checked.
+	 * @param string      $group   Settings group.
+	 * @param string|null $name    Setting key, or null for a top-level setting.
+	 * @param string      $label   Visible label.
+	 * @param string      $help    Help description.
+	 * @param bool        $checked Whether checked.
 	 * @return void
 	 */
 	private function row( $group, $name, $label, $help, $checked ) {

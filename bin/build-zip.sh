@@ -5,13 +5,13 @@ set -euo pipefail
 SLUG="tagbridge"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STAGE="$(mktemp -d)"
-trap 'rm -rf "${STAGE}"' EXIT
 DEST="${STAGE}/${SLUG}"
 DIST="${ROOT}/dist"
+OUTPUT="${1:-${DIST}/${SLUG}.zip}"
+trap 'rm -rf "${STAGE}"' EXIT
 
 echo "Building ${SLUG}.zip ..."
-mkdir -p "${DEST}" "${DIST}"
-rm -f "${DIST}/${SLUG}.zip"
+mkdir -p "${DEST}" "$(dirname "${OUTPUT}")"
 
 cp "${ROOT}/tagbridge.php"  "${DEST}/"
 cp "${ROOT}/uninstall.php" "${DEST}/"
@@ -44,8 +44,9 @@ find "${DEST}/vendor" -type f \( \
 
 find "${DEST}" -depth -name ".*" ! -name "." ! -name ".." -exec rm -rf {} +
 
-( cd "${STAGE}" && zip -rq "${DIST}/${SLUG}.zip" "${SLUG}" )
+( cd "${STAGE}" && zip -rq "${STAGE}/${SLUG}.zip" "${SLUG}" )
+# Replace the target only after a complete build.
+mv -f "${STAGE}/${SLUG}.zip" "${OUTPUT}"
 
-
-echo "Done: ${DIST}/${SLUG}.zip"
-ls -lh "${DIST}/${SLUG}.zip"
+echo "Done: ${OUTPUT}"
+ls -lh "${OUTPUT}"

@@ -70,6 +70,10 @@ final class WordPressSource {
 	 * @return void
 	 */
 	public function on_register( $user_id ) {
+		// A logged-in creator is not the subject of a new account's consent.
+		if ( is_user_logged_in() && get_current_user_id() !== (int) $user_id ) {
+			return;
+		}
 		$user = get_userdata( (int) $user_id );
 		if ( ! $user instanceof \WP_User ) {
 			return;

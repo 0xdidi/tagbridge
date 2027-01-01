@@ -15,8 +15,10 @@ use Tagbridge\Core\Events\Event;
 use Tagbridge\Core\Events\Schema;
 use Tagbridge\Modules\Webhooks\Dispatcher;
 use Tagbridge\Modules\Webhooks\Module;
+use Tagbridge\Modules\Webhooks\Queue;
 use Tagbridge\Modules\Webhooks\Settings;
 use Tagbridge\Platform\Settings\Options;
+use Tagbridge\Platform\Settings\GlobalSettings;
 
 #[CoversClass( Module::class )]
 #[CoversClass( Settings::class )]
@@ -28,6 +30,7 @@ final class WebhooksTest extends TestCase {
 		Monkey\setUp();
 		Options::flush_cache();
 		Settings::flush_cache();
+		GlobalSettings::flush_cache();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'wp_unslash' )->returnArg();
 		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
@@ -42,6 +45,7 @@ final class WebhooksTest extends TestCase {
 	protected function tearDown(): void {
 		Options::flush_cache();
 		Settings::flush_cache();
+		GlobalSettings::flush_cache();
 		Monkey\tearDown();
 		parent::tearDown();
 	}
@@ -85,7 +89,7 @@ final class WebhooksTest extends TestCase {
 		);
 
 		$captured = array();
-		Functions\when( 'wp_remote_post' )->alias(
+		Functions\when( 'wp_safe_remote_post' )->alias(
 			static function ( $url, $args ) use ( &$captured ) {
 				$captured[] = array(
 					'url'  => $url,
@@ -96,6 +100,7 @@ final class WebhooksTest extends TestCase {
 		);
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_header' )->justReturn( '' );
 
 		$skipped = Dispatcher::send( new Event( Schema::PRODUCT_VIEWED, array( 'product_id' => 5 ) ), false );
 		$this->assertFalse( $skipped['ok'] );
@@ -106,6 +111,8 @@ final class WebhooksTest extends TestCase {
 		$this->assertSame( 200, $sent['code'] );
 		$this->assertCount( 1, $captured );
 		$this->assertSame( 'https://hooks.example.com/in', $captured[0]['url'] );
+		$this->assertSame( 0, $captured[0]['args']['redirection'] );
+		$this->assertTrue( $captured[0]['args']['blocking'] );
 		$this->assertSame(
 			Dispatcher::sign( $captured[0]['args']['body'], 'my-secret' ),
 			$captured[0]['args']['headers']['X-Tagbridge-Signature']
@@ -136,6 +143,71 @@ final class WebhooksTest extends TestCase {
 
 		$empty = $module->before_save( $module->sanitize( array( 'endpoint_url' => '' ) ) );
 		$this->assertTrue( $empty['ok'] );
+	}
+
+	public function test_queue_payload_is_allowlisted_and_does_not_include_raw_context() {
+		$event   = new Event(
+			Schema::ORDER_COMPLETED,
+			array(
+				'order_id' => 99,
+				'value'    => 25.0,
+				'email'    => 'private@example.test',
+				'products' => array(
+					array(
+						'product_id'     => 4,
+						'price'          => 25.0,
+						'quantity'       => 1,
+						'customer_phone' => 'not exported',
+					),
+				),
+			),
+			array(
+				'source' => 'woocommerce',
+				'user'   => array( 'email' => 'private@example.test' ),
+			),
+			'stable-99'
+		);
+		$payload = Queue::payload( $event );
+
+		$this->assertSame( 'stable-99', $payload['event_id'] );
+		$this->assertSame( 99, $payload['properties']['order_id'] );
+		$this->assertArrayNotHasKey( 'email', $payload['properties'] );
+		$this->assertArrayNotHasKey( 'user', $payload );
+		$this->assertSame(
+			array(
+				'product_id' => 4,
+				'price'      => 25.0,
+				'quantity'   => 1,
+			),
+			$payload['properties']['products'][0]
+		);
+	}
+
+	public function test_explicit_private_endpoint_uses_direct_http_without_redirects() {
+		Functions\when( 'get_option' )->justReturn(
+			array(
+				'webhooks' => array(
+					'endpoint_url'           => 'http://internal.example.test',
+					'allow_private_endpoint' => true,
+				),
+			)
+		);
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 429 );
+		Functions\when( 'wp_remote_retrieve_header' )->justReturn( '120' );
+		Functions\expect( 'wp_safe_remote_post' )->never();
+		Functions\expect( 'wp_remote_post' )->once()->with(
+			'http://internal.example.test',
+			\Mockery::on(
+				static function ( $args ) {
+					return 0 === $args['redirection'] && true === $args['blocking'];
+				}
+			)
+		)->andReturn( array() );
+
+		$result = Dispatcher::deliver_payload( '{}', 'evt-1', Schema::ORDER_COMPLETED );
+		$this->assertSame( 429, $result['code'] );
+		$this->assertSame( '120', $result['retry_after'] );
 	}
 
 	public function test_secret_sanitize_keeps_blank_and_percent_secrets() {
@@ -178,5 +250,54 @@ final class WebhooksTest extends TestCase {
 			)
 		);
 		$this->assertSame( '', $cleared['secret'] );
+	}
+
+	public function test_native_provider_queued_webhooks_are_not_rejected_for_missing_consent_api() {
+		Functions\when( 'get_option' )->alias(
+			static function ( $key ) {
+				return Options::OPTION_KEY === $key ? array(
+					'modules'  => array( 'webhooks' => true ),
+					'webhooks' => array( 'endpoint_url' => 'https://example.test/hook' ),
+					'global'   => array(
+						'consent_mode'     => 'require',
+						'consent_provider' => 'native',
+					),
+				) : '';
+			}
+		);
+		Functions\when( 'wp_salt' )->justReturn( 'synthetic-salt' );
+		\Brain\Monkey\Filters\expectApplied( 'tagbridge_consent_api_active' )->andReturn( false );
+		$row = array(
+			'event_name'  => Schema::ORDER_COMPLETED,
+			'fingerprint' => Queue::fingerprint(),
+		);
+		$this->assertTrue( Queue::can_send( $row ) );
+	}
+
+	public function test_external_provider_removal_invalidates_pending_webhooks_even_when_consent_api_remains() {
+		Functions\when( 'get_option' )->alias(
+			static function ( $key ) {
+				return Options::OPTION_KEY === $key ? array(
+					'modules'  => array( 'webhooks' => true ),
+					'webhooks' => array( 'endpoint_url' => 'https://example.test/hook' ),
+					'global'   => array(
+						'consent_mode'     => 'require',
+						'consent_provider' => 'external',
+					),
+				) : '';
+			}
+		);
+		Functions\when( 'wp_salt' )->justReturn( 'synthetic-salt' );
+		\Brain\Monkey\Filters\expectApplied( 'tagbridge_consent_api_active' )->andReturn( true );
+		Functions\when( 'wp_has_consent' )->justReturn( true );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
+		$row = array(
+			'event_name'  => Schema::ORDER_COMPLETED,
+			'fingerprint' => Queue::fingerprint(),
+		);
+		$this->assertTrue( Queue::can_send( $row ) );
+		Functions\when( 'wp_get_consent_type' )->justReturn( false );
+		$this->assertFalse( Queue::can_send( $row ) );
+		$this->assertNotSame( $row['fingerprint'], Queue::fingerprint() );
 	}
 }

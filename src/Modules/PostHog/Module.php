@@ -16,9 +16,11 @@ use Tagbridge\Modules\PostHog\Connection\Validator;
 use Tagbridge\Modules\PostHog\Events\Dispatcher;
 use Tagbridge\Modules\PostHog\Flags\FeatureFlagBlock;
 use Tagbridge\Modules\PostHog\Frontend\Enqueue;
-use Tagbridge\Platform\Privacy\PrivacyGate;
+use Tagbridge\Platform\Admin\SettingsPage;
 use Tagbridge\Platform\Modules\ConfigurableModule;
+use Tagbridge\Platform\Delivery\Destination;
 use Tagbridge\Platform\Modules\EventSubscriberInterface;
+use Tagbridge\Platform\Privacy\PrivacyGate;
 
 /**
  * The PostHog integration module.
@@ -129,6 +131,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	public function boot() {
 		( new Enqueue() )->register();
 		( new FeatureFlagBlock() )->register();
+		self::destination()->register();
 
 		add_filter( 'tagbridge_order_checkout_meta', array( $this, 'capture_order_distinct_id' ), 10, 2 );
 		add_filter( 'tagbridge_module_save_copy', array( $this, 'filter_save_copy' ), 10, 2 );
@@ -206,7 +209,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			60
 		);
 
-		wp_safe_redirect( admin_url( 'admin.php?page=tagbridge&module=' . self::ID ) );
+		wp_safe_redirect( SettingsPage::module_url( self::ID ) );
 		exit;
 	}
 
@@ -237,9 +240,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * @return bool
 	 */
 	public function handle_event( Event $event ) {
-		$properties               = $event->properties();
-		$properties['$insert_id'] = $event->id();
-		$cookieless               = (bool) $event->context( 'cookieless', false );
+		$cookieless = (bool) $event->context( 'cookieless', false );
 
 		switch ( $event->name() ) {
 			case Schema::USER_LOGGED_IN:
@@ -253,12 +254,15 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					return false;
 				}
 
-				$distinct_id = Identity::stable_id_for_user( (int) $user->ID );
+				$distinct_id = ! empty( Settings::identity()['identify_logged_in'] ) ? Identity::stable_id_for_user( (int) $user->ID ) : $this->visitor_distinct_id();
+				if ( '' === $distinct_id ) {
+					return false;
+				}
 				if ( ! $cookieless ) {
 					$this->sync_person( $user, $distinct_id );
 				}
 
-				return $this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
+				return $this->dispatcher()->enqueue( $event, $distinct_id );
 
 			case Schema::FORM_SUBMITTED:
 			case Schema::PRODUCT_VIEWED:
@@ -266,7 +270,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			case Schema::CART_VIEWED:
 				$distinct_id = $this->visitor_distinct_id();
 				if ( '' !== $distinct_id ) {
-					return $this->dispatcher()->capture( $event->name(), $distinct_id, $properties );
+					return $this->dispatcher()->enqueue( $event, $distinct_id );
 				}
 				return false;
 
@@ -280,7 +284,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$distinct_id = $this->visitor_distinct_id();
 				}
 				if ( '' !== $distinct_id ) {
-					return $this->dispatcher()->capture( Schema::CHECKOUT_STARTED, $distinct_id, $properties );
+					return $this->dispatcher()->enqueue( $event, $distinct_id );
 				}
 				return false;
 
@@ -297,9 +301,34 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 					$distinct_id = $user_id > 0 && ! empty( Settings::identity()['identify_logged_in'] ) ? Identity::stable_id_for_user( $user_id ) : 'wc_order_' . (int) $event->context( 'order_id', 0 );
 				}
 
-				return $this->dispatcher()->capture( $event->name(), $distinct_id, $properties, false );
+				return $this->dispatcher()->enqueue( $event, $distinct_id, false );
 		}
 		return false;
+	}
+
+	/**
+	 * Shared PostHog server-event queue. PostHog is now default-off; existing
+	 * configured installs are preserved by the module-defaults migration
+	 * seeding an explicit toggle.
+	 *
+	 * @return Destination
+	 */
+	public static function destination() {
+		return new Destination(
+			self::ID,
+			self::ID,
+			ConsentCategory::STATISTICS,
+			false,
+			static function () {
+				Settings::flush_cache();
+				return Settings::is_configured() && ! empty( Settings::server_events()['enabled'] );
+			},
+			array( Settings::class, 'is_server_event_enabled' ),
+			static function ( $row ) {
+				return Dispatcher::deliver( $row['payload'] );
+			},
+			false
+		);
 	}
 
 	/**
@@ -330,7 +359,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 		$this->dispatcher()->identify( $distinct_id, $identity['properties'] );
 
 		$anon = Identity::cookie_distinct_id();
-		if ( null !== $anon ) {
+		if ( null !== $anon && 0 !== strpos( $anon, 'wp_' ) && 0 !== strpos( $anon, 'wc_' ) ) {
 			$this->dispatcher()->alias( $distinct_id, $anon );
 		}
 	}

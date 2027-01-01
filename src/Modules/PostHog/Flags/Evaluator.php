@@ -67,7 +67,7 @@ final class Evaluator {
 			return $fallback;
 		}
 
-		$cache_key = $flag_key . '|' . $distinct_id;
+		$cache_key = hash( 'sha256', wp_json_encode( array( Settings::host(), Settings::project_api_key(), $flag_key, $distinct_id, $fallback ) ) );
 		if ( array_key_exists( $cache_key, self::$cache ) ) {
 			return self::$cache[ $cache_key ];
 		}
@@ -104,7 +104,7 @@ final class Evaluator {
 	 */
 	public static function matches_value( $actual, $expected ) {
 		if ( is_bool( $expected ) ) {
-			return (bool) $actual === $expected;
+			return $actual === $expected || ( $expected ? 'true' === $actual : 'false' === $actual );
 		}
 
 		$expected = strtolower( trim( (string) $expected ) );

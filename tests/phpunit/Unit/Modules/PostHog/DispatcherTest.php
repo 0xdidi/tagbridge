@@ -12,6 +12,8 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Tagbridge\Core\Identity\Resolver;
+use Tagbridge\Core\Events\Event;
+use Tagbridge\Core\Events\Schema;
 use Tagbridge\Core\Privacy\Policy;
 use Tagbridge\Modules\PostHog\Events\Dispatcher;
 use Tagbridge\Modules\PostHog\Settings;
@@ -107,6 +109,40 @@ final class DispatcherTest extends TestCase {
 		$this->assertSame( '0190-sess', $props['$session_id'] );
 		$this->assertSame( '8.8.8.55', $props['$ip'] );
 		$this->assertSame( 'Mozilla/5.0 Test', $props['$raw_user_agent'] );
+
+		$delayed = $dispatcher->prepare_properties( 'order-customer', array(), false );
+		$this->assertArrayNotHasKey( '$session_id', $delayed );
+		$this->assertArrayNotHasKey( '$ip', $delayed );
+		$this->assertArrayNotHasKey( '$raw_user_agent', $delayed );
+	}
+	public function test_queued_payload_keeps_occurrence_uuid_and_minimizes_properties() {
+		Functions\when( 'get_option' )->justReturn( array( 'posthog' => array( 'project_api_key' => 'synthetic-key' ) ) );
+		$event      = new Event(
+			Schema::ORDER_COMPLETED,
+			array(
+				'order_id' => 42,
+				'value'    => 25,
+				'email'    => 'private@example.test',
+				'products' => array(
+					array(
+						'product_id' => 4,
+						'address'    => 'private',
+					),
+				),
+			),
+			array(),
+			'synthetic-id',
+			1730000000
+		);
+		$dispatcher = new Dispatcher();
+		$payload    = $dispatcher->payload( $event, 'wp_synthetic', false );
+		$this->assertSame( $payload, $dispatcher->payload( $event, 'wp_synthetic', false ) );
+		$this->assertSame( '2024-10-27T03:33:20+00:00', $payload['timestamp'] );
+		$this->assertSame( 'synthetic-id', $payload['properties']['$insert_id'] );
+		$this->assertSame( array( array( 'product_id' => 4 ) ), $payload['properties']['products'] );
+		$this->assertArrayNotHasKey( 'email', $payload['properties'] );
+		$this->assertArrayNotHasKey( 'api_key', $payload );
+		$this->assertArrayNotHasKey( '$ip', $payload['properties'] );
 	}
 
 	public function test_lifecycle_payload_omits_ambient_admin_or_gateway_session() {

@@ -22,36 +22,10 @@ final class PrivacyGate {
 	 * @return void
 	 */
 	public static function register() {
-		add_action( 'wp_head', array( self::class, 'print_resolver' ), 0 );
 		if ( defined( 'TAGBRIDGE_FILE' ) ) {
 			add_filter( 'wp_consent_api_registered_' . plugin_basename( TAGBRIDGE_FILE ), '__return_true' );
 		}
-	}
-
-	/** Resolve live consent only under a configured external policy. */
-	public static function print_resolver() {
-		if ( Policy::CONSENT_OFF === GlobalSettings::consent_mode() || is_feed() || is_embed() ) {
-			return;
-		}
-		$js = <<<'JS'
-window.tagbridgeConsentEvent='tagbridge_consent_change';
-window.tagbridgeHasConsent=function(category){
- try{
-  var type=typeof window.wp_consent_type!=='undefined'?window.wp_consent_type:window.wp_fallback_consent_type;
-  return (type==='optin'||type==='optout')&&typeof window.wp_has_consent==='function'&&window.wp_has_consent(category)===true;
- }catch(e){return false;}
-};
-(function(){
- function sync(){
-  var detail={};
-  ['statistics','marketing'].forEach(function(cat){detail[cat]=window.tagbridgeHasConsent(cat)?'allow':'deny';});
-  document.dispatchEvent(new CustomEvent(window.tagbridgeConsentEvent,{detail:detail}));
- }
- document.addEventListener('wp_listen_for_consent_change',sync);
- document.addEventListener('wp_consent_type_defined',sync);
-})();
-JS;
-		wp_print_inline_script_tag( $js, array( 'id' => 'tagbridge-consent-resolver' ) );
+		NativeConsent::register();
 	}
 
 	/**
@@ -60,7 +34,7 @@ JS;
 	 * @return bool
 	 */
 	public static function is_consent_api_active() {
-		$active = function_exists( 'wp_has_consent' ) && function_exists( 'wp_get_consent_type' ) && in_array( wp_get_consent_type(), array( 'optin', 'optout' ), true );
+		$active = function_exists( 'wp_has_consent' );
 
 		/**
 		 * Filter whether the WordPress Consent API is considered active.
@@ -71,19 +45,54 @@ JS;
 	}
 
 	/**
+	 * Select the site-wide consent source. Never combine different providers.
+	 *
+	 * @return string native, external, or unavailable.
+	 */
+	public static function consent_provider() {
+		$choice = GlobalSettings::all()['consent_provider'];
+		if ( 'native' === $choice ) {
+			return 'native';
+		}
+		if ( self::is_consent_api_active() && function_exists( 'wp_has_consent' ) ) {
+			// The API alone returns true for all categories without a consent type.
+			// Require an actual opt-in/opt-out policy from the external provider.
+			$type = function_exists( 'wp_get_consent_type' ) ? wp_get_consent_type() : false;
+			if ( in_array( $type, array( 'optin', 'optout' ), true ) ) {
+				return 'external';
+			}
+			// A provider may be installed but not configured for this request.
+			// Avoid competing banners if it registered a consent-type callback.
+			if ( 'external' === $choice || has_filter( 'wp_get_consent_type' ) ) {
+				return 'unavailable';
+			}
+		}
+		return 'external' === $choice ? 'unavailable' : 'native';
+	}
+
+	/**
+	 * Whether consent can be recorded without silently granting it.
+	 *
+	 * @return bool
+	 */
+	public static function has_consent_provider() {
+		return 'unavailable' !== self::consent_provider();
+	}
+
+	/**
 	 * Whether the current visitor has granted consent for a category.
 	 *
-	 * False when the WP Consent API is not installed: absence of a consent
-	 * provider is not consent. Callers in Off mode do not consult this.
+	 * Missing consent providers cannot establish consent.
 	 *
 	 * @param string $category Consent category slug.
 	 * @return bool
 	 */
 	public static function has_consent( $category ) {
-		if ( ! self::is_consent_api_active() || ! function_exists( 'wp_has_consent' ) ) {
-			return false;
+		$provider = self::consent_provider();
+		if ( 'native' === $provider ) {
+			return NativeConsent::has_consent( $category );
 		}
-		return true === wp_has_consent( (string) $category );
+		return 'external' === $provider && true === wp_has_consent( (string) $category );
 	}
 
 	/**
@@ -140,13 +149,6 @@ JS;
 			return array();
 		}
 
-		if ( ! self::is_consent_api_active() ) {
-			// No consent provider: nothing has been granted, so every
-			// category snapshots as denied (Require blocks, Cookieless
-			// stays cookieless) instead of assuming consent.
-			return ConsentCategory::all();
-		}
-
 		$denied = array();
 		foreach ( ConsentCategory::all() as $category ) {
 			if ( ! self::has_consent( $category ) ) {
@@ -178,8 +180,8 @@ JS;
 				'reason'     => 'dnt',
 			);
 		} else {
-			$api_active  = self::is_consent_api_active();
-			$has_consent = $api_active && function_exists( 'wp_has_consent' ) && true === wp_has_consent( (string) $category );
+			$api_active  = self::has_consent_provider();
+			$has_consent = self::has_consent( $category );
 			$eval        = Policy::evaluate_consent(
 				GlobalSettings::consent_mode(),
 				$api_active,

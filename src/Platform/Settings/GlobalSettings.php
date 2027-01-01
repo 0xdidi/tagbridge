@@ -28,9 +28,10 @@ final class GlobalSettings {
 	 */
 	public static function defaults() {
 		return array(
-			'excluded_roles' => array(),
-			'consent_mode'   => Policy::CONSENT_OFF,
-			'respect_dnt'    => false,
+			'excluded_roles'   => array(),
+			'consent_mode'     => Policy::CONSENT_OFF,
+			'consent_provider' => 'auto',
+			'respect_dnt'      => false,
 		);
 	}
 
@@ -48,6 +49,12 @@ final class GlobalSettings {
 		$defaults = self::defaults();
 		$merged   = array_merge( $defaults, $stored );
 
+		// Existing installations never opted into the new native banner.
+		// Fresh onboarding persists an explicit provider selection.
+		if ( ! array_key_exists( 'consent_provider', $stored ) && Options::has_stored_settings() ) {
+			$merged['consent_provider'] = 'external';
+		}
+
 		if ( ! isset( $merged['excluded_roles'] ) || ! is_array( $merged['excluded_roles'] ) ) {
 			$merged['excluded_roles'] = array();
 		}
@@ -57,9 +64,12 @@ final class GlobalSettings {
 			// corrupted/tampered with. Fail closed instead of silently
 			// downgrading to Off. (A never-saved install gets the Off default
 			// from defaults() above and never reaches this branch).
-			$merged['consent_mode'] = array_key_exists( 'consent_mode', $stored ) ? Policy::CONSENT_REQUIRE : Policy::CONSENT_OFF;
+			$merged['consent_mode'] = Policy::CONSENT_REQUIRE;
 		}
 
+		if ( ! in_array( $merged['consent_provider'], array( 'auto', 'native', 'external' ), true ) ) {
+			$merged['consent_provider'] = 'external';
+		}
 		$merged['respect_dnt'] = ! empty( $merged['respect_dnt'] );
 
 		self::$cache = $merged;
@@ -144,11 +154,12 @@ final class GlobalSettings {
 		}
 
 		if ( array_key_exists( 'consent_mode', $input ) ) {
-			$mode = is_string( $input['consent_mode'] ) ? sanitize_text_field( wp_unslash( $input['consent_mode'] ) ) : '';
-			// Invalid input keeps the current mode; never downgrade to Off.
-			if ( Policy::is_valid_consent_mode( $mode ) ) {
-				$current['consent_mode'] = $mode;
-			}
+			$mode                    = is_string( $input['consent_mode'] ) ? sanitize_text_field( wp_unslash( $input['consent_mode'] ) ) : '';
+			$current['consent_mode'] = Policy::is_valid_consent_mode( $mode ) ? $mode : Policy::CONSENT_REQUIRE;
+		}
+
+		if ( array_key_exists( 'consent_provider', $input ) && in_array( $input['consent_provider'], array( 'auto', 'native', 'external' ), true ) ) {
+			$current['consent_provider'] = $input['consent_provider'];
 		}
 
 		if ( isset( $input['present'] ) || array_key_exists( 'respect_dnt', $input ) ) {

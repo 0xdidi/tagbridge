@@ -1,0 +1,36 @@
+.tagbridge-banner-heading{margin:24px 0 16px}
+.tagbridge-banner-heading h2{font-size:24px;margin:12px 0 4px}
+.tagbridge-banner-heading p{margin:0;color:#50575e}
+.tagbridge-banner-grid{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:20px;align-items:start}
+.tagbridge-banner-controls{display:grid;gap:12px}
+.tagbridge-banner-section{padding:18px;display:grid;gap:12px;margin:0}
+.tagbridge-banner-section h3,.tagbridge-banner-preview h3{font-size:15px;margin:0;color:#1d2327}
+.tagbridge-banner-section summary{cursor:pointer;font-weight:600}
+.tagbridge-banner-section[open] summary{margin-bottom:12px}
+.tagbridge-banner-field{display:grid;gap:5px;font-weight:500}
+.tagbridge-banner-field .tagbridge-input{width:100%;min-width:0;max-width:none;margin:0;font-weight:400}
+.tagbridge-banner-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tagbridge-banner-colors{display:grid;gap:8px}
+.tagbridge-banner-colors[hidden],.tagbridge-banner-section [hidden]{display:none!important}
+.tagbridge-banner-color{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.tagbridge-banner-color input{width:56px;height:30px;padding:2px;cursor:pointer}
+.tagbridge-banner-section .tagbridge-help{margin:0}
+.tagbridge-banner-preview{padding:16px;position:sticky;top:48px;min-width:0;margin:0}
+.tagbridge-banner-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.tagbridge-banner-preview-actions{display:flex;gap:6px;flex-wrap:wrap}
+.tagbridge-banner-preview-actions button[aria-pressed="true"]{background:#e8f2fa;border-color:#2271b1}
+.tagbridge-banner-stage{position:relative;width:100%;height:500px;overflow:hidden;background:#f0f2f5;border:1px solid #d6d9de;border-radius:8px;margin:0 auto;isolation:isolate}
+.tagbridge-banner-stage[data-device="mobile"]{width:min(100%,360px);height:580px}
+/* The preview is a narrow stage inside a desktop viewport. Match consent.css at 480px. */
+.tagbridge-banner-stage[data-device="mobile"] .tagbridge-consent{--tb-consent-inset:8px}
+.tagbridge-banner-stage[data-device="mobile"] .tagbridge-consent:not([data-layout="bar"]) .tagbridge-consent-panel{padding:16px}
+.tagbridge-banner-stage[data-device="mobile"] .tagbridge-consent-actions button{flex:1 1 auto}
+.tagbridge-banner-demo{position:absolute;inset:0;padding:28px;display:grid;gap:18px;align-content:start}
+.tagbridge-banner-demo div{background:#fff;border:1px solid #dce0e5;border-radius:6px;height:74px}
+.tagbridge-banner-demo div:first-child{height:30px;width:55%}
+.tagbridge-banner-demo div:nth-child(2){height:122px}
+.tagbridge-banner-demo div:nth-child(3){width:85%}
+.tagbridge-banner-save{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:1000px){.tagbridge-banner-grid{grid-template-columns:1fr}.tagbridge-banner-preview{position:static;grid-row:1}.tagbridge-banner-stage{height:420px}}
+.tagbridge-banner-save{justify-content:flex-end;margin:0 0 12px}
+.tagbridge-banner-save-bottom{justify-self:start}

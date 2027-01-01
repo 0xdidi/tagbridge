@@ -116,6 +116,8 @@ final class WooCommerceSourceTest extends TestCase {
 		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
 		Options::flush_cache();
 		GlobalSettings::flush_cache();
+		Functions\when( 'wp_salt' )->justReturn( 'test-site-secret' );
+		Functions\when( 'get_current_blog_id' )->justReturn( 1 );
 	}
 
 	protected function tearDown(): void {
@@ -335,6 +337,10 @@ final class WooCommerceSourceTest extends TestCase {
 		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
 
 		$source = new WooCommerceSource( $bus );
+		$order->update_meta_data( WooCommerceSource::ORDER_COMPLETED_TRACKED_META, 'pending:' . time() );
+		$source->on_order_completed( 101 );
+		$this->assertCount( 0, $events );
+		$order->update_meta_data( WooCommerceSource::ORDER_COMPLETED_TRACKED_META, 'pending:1' );
 		$source->on_order_completed( 101 );
 		$source->on_order_completed( 101 );
 
@@ -596,6 +602,63 @@ final class WooCommerceSourceTest extends TestCase {
 		$this->assertSame( Schema::PAYMENT_FAILED, $events[2]->name() );
 	}
 
+	public function test_checkout_records_empty_consent_snapshot_and_delayed_event_uses_it() {
+		Functions\when( 'get_option' )->justReturn(
+			array( 'global' => array( 'consent_mode' => Policy::CONSENT_REQUIRE ) )
+		);
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
+		Functions\when( 'wp_has_consent' )->justReturn( true );
+
+		$order  = $this->make_order( 601 );
+		$legacy = $this->make_order( 602 );
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$source = new WooCommerceSource( $bus );
+
+		$source->on_store_api_checkout( $order );
+		$this->assertSame( array(), $order->get_meta( WooCommerceSource::ORDER_DENIED_CONSENT_META ) );
+
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
+		Functions\when( 'wp_has_consent' )->justReturn( false );
+		$source->on_order_completed( 601, $order );
+		$source->on_order_completed( 602, $legacy );
+
+		$this->assertCount( 2, $events );
+		$this->assertSame( Schema::CHECKOUT_STARTED, $events[0]->name() );
+		$this->assertSame( Schema::ORDER_COMPLETED, $events[1]->name() );
+		$this->assertSame( 601, $events[1]->context( 'order_id' ) );
+	}
+
+	public function test_duplicate_order_callbacks_share_an_id_but_distinct_orders_and_event_types_do_not() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+
+		$order_a = $this->make_order( 701 );
+		$order_b = $this->make_order( 701 );
+		$order_c = $this->make_order( 702 );
+		$events  = array();
+		$bus     = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$source = new WooCommerceSource( $bus );
+
+		// Independent copies simulate two requests reading before either saves.
+		$source->on_order_completed( 701, $order_a );
+		$source->on_order_completed( 701, $order_b );
+		$source->on_order_completed( 702, $order_c );
+		$source->on_order_cancelled( 701, $order_a );
+
+		$this->assertCount( 4, $events );
+		$this->assertSame( $events[0]->id(), $events[1]->id() );
+		$this->assertNotSame( $events[0]->id(), $events[2]->id() );
+		$this->assertNotSame( $events[0]->id(), $events[3]->id() );
+
+		Functions\when( 'get_current_blog_id' )->justReturn( 2 );
+		$source->on_order_completed( 701, $this->make_order( 701 ) );
+		$this->assertNotSame( $events[0]->id(), $events[4]->id() );
+	}
+
 	public function test_order_without_consent_snapshot_is_not_assumed_consented_in_require_mode() {
 		Functions\when( 'get_option' )->justReturn(
 			array(
@@ -721,7 +784,6 @@ final class WooCommerceSourceTest extends TestCase {
 		$source->on_order_completed( 605 );
 		$this->assertCount( 1, $events );
 	}
-
 	public function test_independent_stale_order_instances_do_not_duplicate_completed_delivery() {
 		Functions\when( 'get_option' )->justReturn( array() );
 		Functions\when( 'is_user_logged_in' )->justReturn( false );

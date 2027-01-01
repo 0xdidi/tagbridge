@@ -13,7 +13,9 @@ use Tagbridge\Core\GA4\Mapper;
 use Tagbridge\Core\Privacy\ConsentCategory;
 use Tagbridge\Modules\GA4\Events\Dispatcher;
 use Tagbridge\Modules\GA4\Frontend\Enqueue;
+use Tagbridge\Platform\Admin\SettingsPage;
 use Tagbridge\Platform\Modules\ConfigurableModule;
+use Tagbridge\Platform\Delivery\Destination;
 use Tagbridge\Platform\Modules\EventSubscriberInterface;
 
 /**
@@ -110,6 +112,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 */
 	public function boot() {
 		( new Enqueue() )->register();
+		self::destination()->register();
 
 		add_filter( 'tagbridge_order_checkout_meta', array( $this, 'capture_order_client_id' ), 10, 2 );
 		add_action( 'admin_post_' . self::ACTION_TEST, array( $this, 'handle_test_mp' ) );
@@ -138,8 +141,19 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	 * @return bool
 	 */
 	public function handle_event( Event $event ) {
+		$payload = self::payload( $event );
+		return null !== $payload && self::destination()->enqueue( $event, $payload );
+	}
+
+	/**
+	 * Resolve a GA4 payload without network or queue side effects.
+	 *
+	 * @param Event $event Canonical event.
+	 * @return array|null
+	 */
+	public static function payload( Event $event ) {
 		if ( ! Settings::is_mp_configured() ) {
-			return false;
+			return null;
 		}
 
 		$user_id   = Dispatcher::hashed_user_id( (int) $event->context( 'user_id', 0 ) );
@@ -163,11 +177,31 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			$client_id = null !== $cid ? $cid : '';
 		}
 
-		if ( '' === $client_id ) {
-			return false;
-		}
+		return Dispatcher::payload( $event, $client_id, $user_id );
+	}
 
-		return ! empty( Dispatcher::send( $event, $client_id, $user_id, false )['ok'] );
+	/**
+	 * Shared GA4 delivery queue.
+	 *
+	 * @return Destination
+	 */
+	public static function destination() {
+		return new Destination(
+			self::ID,
+			self::ID,
+			ConsentCategory::STATISTICS,
+			false,
+			static function () {
+				Settings::flush_cache();
+				return Settings::is_mp_configured() && ! empty( Settings::server_events()['enabled'] );
+			},
+			array( Settings::class, 'is_server_event_enabled' ),
+			static function ( $row ) {
+				return Dispatcher::deliver( $row['payload'] );
+			},
+			false,
+			false
+		);
 	}
 
 	/**
@@ -194,7 +228,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			60
 		);
 
-		wp_safe_redirect( admin_url( 'admin.php?page=tagbridge&module=' . self::ID ) );
+		wp_safe_redirect( SettingsPage::module_url( self::ID ) );
 		exit;
 	}
 

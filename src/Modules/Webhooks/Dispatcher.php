@@ -53,7 +53,7 @@ final class Dispatcher {
 	 * Deliver an event to the configured webhook endpoint.
 	 *
 	 * @param Event $event    Normalized event.
-	 * @param bool  $blocking Whether to wait for the HTTP response (used for test deliveries).
+	 * @param bool  $blocking Whether to send immediately (test deliveries), or enqueue.
 	 * @return array{ok:bool,code:int,message:string}
 	 */
 	public static function send( Event $event, $blocking = false ) {
@@ -74,6 +74,15 @@ final class Dispatcher {
 			);
 		}
 
+		if ( ! $blocking ) {
+			$queued = Queue::enqueue( $event );
+			return array(
+				'ok'      => $queued,
+				'code'    => 0,
+				'message' => $queued ? __( 'Queued for background delivery.', 'tagbridge' ) : __( 'Could not queue the webhook.', 'tagbridge' ),
+			);
+		}
+
 		$body = wp_json_encode( self::build_payload( $event ) );
 		if ( ! is_string( $body ) ) {
 			return array(
@@ -83,12 +92,26 @@ final class Dispatcher {
 			);
 		}
 
-		$version = defined( 'TAGBRIDGE_VERSION' ) ? TAGBRIDGE_VERSION : '0.5.0';
+		$result = self::deliver_payload( $body, $event->id(), $event->name() );
+		self::record_delivery( $event->name(), $result );
+		return $result;
+	}
+
+	/**
+	 * Send a prepared payload and wait for its actual HTTP result.
+	 *
+	 * @param string $body       JSON body.
+	 * @param string $event_id   Stable event identifier.
+	 * @param string $event_name Canonical event name.
+	 * @return array{ok:bool,code:int,message:string,retry_after:string}
+	 */
+	public static function deliver_payload( $body, $event_id, $event_name ) {
+		$version = defined( 'TAGBRIDGE_VERSION' ) ? TAGBRIDGE_VERSION : '2.0.0';
 		$headers = array(
 			'Content-Type'      => 'application/json',
 			'User-Agent'        => 'Tagbridge/' . $version,
-			'X-Tagbridge-Event' => $event->name(),
-			'X-Tagbridge-Id'    => $event->id(),
+			'X-Tagbridge-Event' => $event_name,
+			'X-Tagbridge-Id'    => $event_id,
 		);
 
 		$secret = Settings::secret();
@@ -96,31 +119,24 @@ final class Dispatcher {
 			$headers['X-Tagbridge-Signature'] = self::sign( $body, $secret );
 		}
 
-		$response = wp_remote_post(
-			$url,
-			array(
-				'timeout'  => $blocking ? 10 : 3,
-				'blocking' => (bool) $blocking,
-				'headers'  => $headers,
-				'body'     => $body,
-			)
+		$args     = array(
+			'timeout'             => 10,
+			'blocking'            => true,
+			'redirection'         => 0,
+			'limit_response_size' => 4096,
+			'headers'             => $headers,
+			'body'                => $body,
 		);
+		$url      = Settings::endpoint_url();
+		$response = Settings::allow_private_endpoint() ? wp_remote_post( $url, $args ) : wp_safe_remote_post( $url, $args );
 
 		if ( is_wp_error( $response ) ) {
-			$result = array(
-				'ok'      => false,
-				'code'    => 0,
-				'message' => $response->get_error_message(),
-			);
-			self::record_delivery( $event->name(), $result );
-			return $result;
-		}
-
-		if ( ! $blocking ) {
+			// Do not record raw error messages: they may include a secret URL.
 			return array(
-				'ok'      => true,
-				'code'    => 0,
-				'message' => '',
+				'ok'          => false,
+				'code'        => 0,
+				'message'     => __( 'Webhook connection failed. Check the endpoint and server network access.', 'tagbridge' ),
+				'retry_after' => '',
 			);
 		}
 
@@ -128,18 +144,17 @@ final class Dispatcher {
 		$ok   = $code >= 200 && $code < 300;
 		$msg  = $ok
 			/* translators: %d: HTTP status code. */
-			? sprintf( __( 'Delivered (HTTP %d).', 'tagbridge' ), $code )
+			? sprintf( __( 'Accepted (HTTP %d).', 'tagbridge' ), $code )
 			/* translators: %d: HTTP status code. */
 			: sprintf( __( 'Endpoint returned HTTP %d.', 'tagbridge' ), $code );
 
-		$result = array(
-			'ok'      => $ok,
-			'code'    => $code,
-			'message' => $msg,
+		$retry_after = wp_remote_retrieve_header( $response, 'retry-after' );
+		return array(
+			'ok'          => $ok,
+			'code'        => $code,
+			'message'     => $msg,
+			'retry_after' => is_string( $retry_after ) ? $retry_after : '',
 		);
-		self::record_delivery( $event->name(), $result );
-
-		return $result;
 	}
 
 	/**

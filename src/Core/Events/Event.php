@@ -13,7 +13,7 @@ namespace Tagbridge\Core\Events;
 final class Event {
 
 	/**
-	 * Deterministic unique event identifier (UUIDv4).
+	 * Unique event identifier (UUIDv4 by default; explicit IDs are supported).
 	 *
 	 * @var string
 	 */
@@ -73,6 +73,22 @@ final class Event {
 		$bytes    = random_bytes( 16 );
 		$bytes[6] = chr( ( ord( $bytes[6] ) & 0x0f ) | 0x40 );
 		$bytes[8] = chr( ( ord( $bytes[8] ) & 0x3f ) | 0x80 );
+
+		return vsprintf( '%s%s-%s-%s-%s-%s%s%s', str_split( bin2hex( $bytes ), 4 ) );
+	}
+
+	/**
+	 * Generate a deterministic UUIDv5 for a stable, site-scoped occurrence.
+	 *
+	 * @param string $namespace_seed Site-specific namespace seed.
+	 * @param string $key            Stable occurrence key.
+	 * @return string
+	 */
+	public static function stable_id( $namespace_seed, $key ) {
+		$namespace_bytes = substr( hash( 'sha256', (string) $namespace_seed, true ), 0, 16 );
+		$bytes           = substr( sha1( $namespace_bytes . (string) $key, true ), 0, 16 );
+		$bytes[6]        = chr( ( ord( $bytes[6] ) & 0x0f ) | 0x50 );
+		$bytes[8]        = chr( ( ord( $bytes[8] ) & 0x3f ) | 0x80 );
 
 		return vsprintf( '%s%s-%s-%s-%s-%s%s%s', str_split( bin2hex( $bytes ), 4 ) );
 	}

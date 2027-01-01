@@ -43,6 +43,7 @@ final class SettingsPanel {
 			'tracking'    => __( 'Tracking', 'tagbridge' ),
 			'identity'    => __( 'Identity', 'tagbridge' ),
 			'server'      => __( 'Server events', 'tagbridge' ),
+			'activity'    => __( 'Activity', 'tagbridge' ),
 			'diagnostics' => __( 'Diagnostics', 'tagbridge' ),
 		);
 	}
@@ -436,6 +437,9 @@ final class SettingsPanel {
 					</p>
 				</div>
 			</section>
+		</div>
+		<div class="tagbridge-panel" id="tagbridge-panel-<?php echo esc_attr( $this->id ); ?>-activity" role="tabpanel" aria-labelledby="tagbridge-tab-<?php echo esc_attr( $this->id ); ?>-activity" tabindex="0" hidden>
+			<?php \Tagbridge\Platform\Delivery\Activity::render( $this->id, __( 'Accepted means PostHog received the HTTP request. Check your project to verify ingestion. Retries retain the original event UUID and timestamp.', 'tagbridge' ) ); ?>
 		</div>
 		<?php
 	}

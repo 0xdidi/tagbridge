@@ -43,7 +43,7 @@ final class Validator {
 			Host::flags_endpoint( $host ),
 			array(
 				'timeout'     => 12,
-				'redirection' => 2,
+				'redirection' => 0,
 				'headers'     => array( 'Content-Type' => 'application/json' ),
 				'body'        => wp_json_encode(
 					array(

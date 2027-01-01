@@ -60,7 +60,7 @@ final class EventBus {
 	 * @param string[]      $skip_subscribers Already accepted deliveries for this occurrence.
 	 * @param callable|null $on_accept Persist a newly accepted subscriber before continuing.
 	 * @param callable|null $attempt Reserve before delivery and restore on explicit failure.
-	 * @return int Number of subscribers that accepted the event without throwing.
+	 * @return int Number of accepting subscribers (not delivery acknowledgements).
 	 */
 	public function dispatch( Event $event, array $skip_subscribers = array(), $on_accept = null, $attempt = null ) {
 		/**
@@ -90,13 +90,12 @@ final class EventBus {
 			return 0;
 		}
 
-		$accepted = 0;
-
 		$skip_session_consent = (bool) $event->context( 'skip_session_consent', false );
 		$denied_categories    = $event->context( 'denied_consent_categories' );
 		$wp_user              = $event->context( 'wp_user', null );
 		$consent_mode         = GlobalSettings::consent_mode();
 
+		$accepted = 0;
 		foreach ( $this->subscribers as $subscriber ) {
 			if ( in_array( $subscriber->id(), $skip_subscribers, true ) ) {
 				continue;
@@ -111,6 +110,8 @@ final class EventBus {
 				$eval = PrivacyGate::decision( $category, $wp_user );
 			}
 
+			// The shared server event payload can contain order IDs and other
+			// identifiers. Cookieless browser SDK behavior does not make it anonymous.
 			if ( empty( $eval['allowed'] ) || ! empty( $eval['cookieless'] ) ) {
 				continue;
 			}
