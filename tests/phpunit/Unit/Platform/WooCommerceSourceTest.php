@@ -193,6 +193,13 @@ final class WooCommerceSourceTest extends TestCase {
 			 */
 			public $shared_meta = null;
 
+			/**
+			 * Optional callback invoked after persisting metadata in save().
+			 *
+			 * @var callable|null
+			 */
+			public $on_save = null;
+
 			public function read_meta_data( $force = false ) {
 				if ( $force && is_array( $this->shared_meta ) ) {
 					$this->meta = $this->shared_meta; }
@@ -247,6 +254,9 @@ final class WooCommerceSourceTest extends TestCase {
 				}
 				if ( is_array( $this->shared_meta ) ) {
 					$this->shared_meta = $this->meta; }
+				if ( is_callable( $this->on_save ) ) {
+					( $this->on_save )( $this );
+				}
 			}
 		};
 	}
@@ -1138,5 +1148,32 @@ final class WooCommerceSourceTest extends TestCase {
 		$source->on_order_completed( 816, $order );
 		$this->assertCount( 0, $events );
 		$this->assertSame( $external, $order->shared_meta[ WooCommerceSource::ORDER_COMPLETED_TRACKED_META ] );
+	}
+
+	public function test_claim_takeover_during_marker_save_fails_closed() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
+		Functions\when( 'wp_has_consent' )->justReturn( true );
+
+		$order              = $this->make_order( 817 );
+		$order->shared_meta = array();
+		$claim_key          = 'tagbridge_wc_claim_' . hash( 'sha256', 817 . ':' . WooCommerceSource::ORDER_COMPLETED_TRACKED_META );
+		$takeover_token     = ( time() + OrderDeliveryClaim::TTL ) . ':replacement';
+		$order->on_save     = static function () use ( $claim_key, $takeover_token ) {
+			$GLOBALS['wpdb']->rows[ $claim_key ] = $takeover_token;
+		};
+
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 817, $order );
+
+		$this->assertCount( 0, $events );
+		$this->assertSame( 1, $order->saves );
+		$this->assertStringStartsWith( 'receipts:v2:', (string) $order->shared_meta[ WooCommerceSource::ORDER_COMPLETED_TRACKED_META ] );
+		$this->assertSame( $takeover_token, $GLOBALS['wpdb']->rows[ $claim_key ] );
 	}
 }
