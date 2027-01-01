@@ -200,8 +200,17 @@ try {
 	$tagbridge_source->on_order_cancelled( $tagbridge_order->get_id(), $tagbridge_hook_order );
 	$tagbridge_fresh = new \WC_Order( $tagbridge_order->get_id() );
 	$tagbridge_fresh->read_meta_data( true );
-	$tagbridge_marker = $tagbridge_fresh->get_meta( WooCommerceSource::ORDER_CANCELLED_TRACKED_META );
-	tagbridge_wc_assert( 1 === $tagbridge_provider->attempts && 2 === $tagbridge_retry->attempts && str_starts_with( $tagbridge_marker, 'receipts:' ), 'Real WooCommerce receipt was missing or duplicated.' );
+	$tagbridge_marker = (string) $tagbridge_fresh->get_meta( WooCommerceSource::ORDER_CANCELLED_TRACKED_META );
+	$tagbridge_state  = str_starts_with( $tagbridge_marker, 'receipts:v2:' ) ? json_decode( substr( $tagbridge_marker, 12 ), true ) : null;
+	tagbridge_wc_assert(
+		1 === $tagbridge_provider->attempts
+		&& 2 === $tagbridge_retry->attempts
+		&& is_array( $tagbridge_state )
+		&& is_int( $tagbridge_state['until'] ?? null )
+		&& $tagbridge_state['until'] > time()
+		&& array() === ( $tagbridge_state['remaining'] ?? null ),
+		'Real WooCommerce receipt was missing, malformed, or duplicated.'
+	);
 	tagbridge_wc_assert( 'unsaved' === $tagbridge_hook_order->get_meta( '_tagbridge_test_other_plugin' ) && '' === $tagbridge_fresh->get_meta( '_tagbridge_test_other_plugin' ), 'Lifecycle tracking discarded or saved caller metadata.' );
 	if ( 'yes' === get_option( 'woocommerce_custom_orders_table_enabled' ) && 'yes' === get_option( 'woocommerce_custom_orders_table_data_sync_enabled' ) ) {
 		tagbridge_wc_assert( hash_equals( $tagbridge_marker, (string) get_post_meta( $tagbridge_order->get_id(), WooCommerceSource::ORDER_CANCELLED_TRACKED_META, true ) ), 'HPOS compatibility-mode receipt backfill failed.' );

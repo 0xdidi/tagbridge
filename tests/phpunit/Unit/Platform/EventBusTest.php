@@ -360,4 +360,83 @@ final class EventBusTest extends TestCase {
 		);
 		$this->assertSame( 1, $bus->dispatch( $event ) );
 	}
+
+	public function test_restore_attempt_exception_is_logged_and_does_not_abort_later_subscribers() {
+		Functions\when( 'get_option' )->justReturn( array( 'global' => array( 'consent_mode' => Policy::CONSENT_REQUIRE ) ) );
+		$received = array();
+		$bus      = new EventBus();
+		$bus->subscribe(
+			$this->make_subscriber(
+				'first',
+				ConsentCategory::STATISTICS,
+				static function () {
+					return false;
+				}
+			)
+		);
+		$bus->subscribe(
+			$this->make_subscriber(
+				'second',
+				ConsentCategory::STATISTICS,
+				static function ( Event $event ) use ( &$received ) {
+					$received[] = $event->id();
+					return true;
+				}
+			)
+		);
+		$accepted = $bus->dispatch(
+			new Event( 'order_completed', array(), array(), 'evt-restore' ),
+			array(),
+			null,
+			static function ( $subscriber_id, $reserve ) {
+				unset( $subscriber_id );
+				if ( ! $reserve ) {
+					throw new \RuntimeException( 'restore boom' );
+				}
+				return true;
+			}
+		);
+		$this->assertSame( 1, $accepted );
+		$this->assertSame( array( 'evt-restore' ), $received );
+	}
+
+	public function test_reserve_attempt_exception_propagates_fail_closed() {
+		Functions\when( 'get_option' )->justReturn( array( 'global' => array( 'consent_mode' => Policy::CONSENT_REQUIRE ) ) );
+		$called = array();
+		$bus    = new EventBus();
+		$bus->subscribe(
+			$this->make_subscriber(
+				'first',
+				ConsentCategory::STATISTICS,
+				static function () use ( &$called ) {
+					$called[] = 'first';
+					return true;
+				}
+			)
+		);
+		$bus->subscribe(
+			$this->make_subscriber(
+				'second',
+				ConsentCategory::STATISTICS,
+				static function () use ( &$called ) {
+					$called[] = 'second';
+					return true;
+				}
+			)
+		);
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'reserve boom' );
+		try {
+			$bus->dispatch(
+				new Event( 'order_completed', array(), array(), 'evt-reserve' ),
+				array(),
+				null,
+				static function () {
+					throw new \RuntimeException( 'reserve boom' );
+				}
+			);
+		} finally {
+			$this->assertSame( array(), $called );
+		}
+	}
 }

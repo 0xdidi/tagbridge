@@ -97,3 +97,21 @@ test('a consent API loaded after wp_head resolves before configuration and ident
     assert.ok(q.findIndex(a=>a[0]==='set' && a[2]==='returning')>=0);
     assert.equal(q.at(-1)[0],'config');
 });
+
+test('GA4 deduplicates unchanged consent updates before start in require mode', () => {
+    const h = harness('require');
+    const updates = () => h.window.dataLayer.filter(a => a[0] === 'consent' && a[1] === 'update');
+    h.handlers.DOMContentLoaded();
+    h.handlers.wp_listen_for_consent_change();
+    assert.equal(updates().length, 0);
+    assert.equal(h.scripts.length, 0);
+    h.change('marketing', 'allow');
+    assert.equal(updates().length, 1);
+    assert.equal(h.scripts.length, 0);
+    h.change('marketing', 'allow');
+    assert.equal(updates().length, 1);
+    assert.equal(h.scripts.length, 0);
+    h.change('statistics', 'allow');
+    assert.equal(updates().length, 2);
+    assert.equal(h.scripts.length, 1);
+});

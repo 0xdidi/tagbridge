@@ -82,6 +82,9 @@ final class WooCommerceSourceTest extends TestCase {
 						if ( ( $this->rows[ $key ] ?? null ) !== $now ) {
 							return 0;
 						}
+						if ( isset( $params[3] ) && (int) $this->rows[ $key ] <= $params[3] ) {
+							return 0;
+						}
 						$this->rows[ $key ] = $token;
 						return 1;
 					}
@@ -773,5 +776,282 @@ final class WooCommerceSourceTest extends TestCase {
 			$source->on_order_completed( 809, $order );
 		}
 		$this->assertCount( 0, $events );
+	}
+
+	public function test_mid_dispatch_subscriber_fails_safe_without_warning() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$order  = $this->make_order( 810 );
+		$events = array();
+		$late   = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$late_subscriber = $this->make_collector( ConsentCategory::MARKETING, $late );
+		Filters\expectApplied( 'tagbridge_event' )->andReturnUsing(
+			static function ( $event ) use ( $bus, $late_subscriber ) {
+				$bus->subscribe( $late_subscriber );
+				return $event;
+			}
+		);
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 810, $order );
+		$this->assertCount( 1, $events );
+		$this->assertCount( 0, $late );
+	}
+
+	public function test_two_subscribers_refusing_keep_independent_retry_counts() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$order  = $this->make_order( 811 );
+		$bus    = new EventBus();
+		$calls  = array(
+			'sub_a' => 0,
+			'sub_b' => 0,
+		);
+		$accept = array(
+			'sub_a' => false,
+			'sub_b' => false,
+		);
+		foreach ( array( 'sub_a', 'sub_b' ) as $id ) {
+			$sub = $this->createMock( EventSubscriberInterface::class );
+			$sub->method( 'id' )->willReturn( $id );
+			$sub->method( 'consent_category' )->willReturn( ConsentCategory::STATISTICS );
+			$sub->method( 'handle_event' )->willReturnCallback(
+				static function () use ( &$calls, &$accept, $id ) {
+					++$calls[ $id ];
+					return $accept[ $id ];
+				}
+			);
+			$bus->subscribe( $sub );
+		}
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 811, $order );
+		$state = json_decode( substr( (string) $order->get_meta( WooCommerceSource::ORDER_COMPLETED_TRACKED_META ), 12 ), true );
+		$this->assertSame(
+			array(
+				'sub_a' => 2,
+				'sub_b' => 2,
+			),
+			$state['remaining']
+		);
+		$accept['sub_b'] = true;
+		$source->on_order_completed( 811, $order );
+		$state = json_decode( substr( (string) $order->get_meta( WooCommerceSource::ORDER_COMPLETED_TRACKED_META ), 12 ), true );
+		$this->assertSame( array( 'sub_a' => 1 ), $state['remaining'] );
+		$source->on_order_completed( 811, $order );
+		$source->on_order_completed( 811, $order );
+		$this->assertSame(
+			array(
+				'sub_a' => 3,
+				'sub_b' => 2,
+			),
+			$calls
+		);
+	}
+
+	public function test_malformed_v2_receipts_fail_closed() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$order  = $this->make_order( 812 );
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$source = new WooCommerceSource( $bus );
+		$future = time() + 3600;
+		$bad    = array(
+			'receipts:v2:"str"',
+			'receipts:v2:123',
+			'receipts:v2:{"until":' . $future . ',"remaining":{"unknown":2}}',
+			'receipts:v2:{"until":' . $future . ',"remaining":[2]}',
+			'receipts:v2:{"until":' . $future . ',"remaining":{"collector_statistics":2,"unknown":1}}',
+		);
+		foreach ( $bad as $marker ) {
+			$order->update_meta_data( WooCommerceSource::ORDER_COMPLETED_TRACKED_META, $marker );
+			$source->on_order_completed( 812, $order );
+		}
+		$this->assertCount( 0, $events );
+	}
+
+	public function test_legacy_v1_fully_receipted_marker_rewrites_to_v2() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$order = $this->make_order(
+			813,
+			0,
+			49.50,
+			array( WooCommerceSource::ORDER_COMPLETED_TRACKED_META => 'receipts:["collector_statistics"]' )
+		);
+		$stats = array();
+		$bus   = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $stats ) );
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 813, $order );
+		$marker = (string) $order->get_meta( WooCommerceSource::ORDER_COMPLETED_TRACKED_META );
+		$this->assertCount( 0, $stats );
+		$this->assertStringStartsWith( 'receipts:v2:', $marker );
+		$state = json_decode( substr( $marker, 12 ), true );
+		$this->assertIsInt( $state['until'] );
+		$this->assertGreaterThan( time(), $state['until'] );
+		$this->assertSame( array(), $state['remaining'] );
+		$marketing = array();
+		$bus->subscribe( $this->make_collector( ConsentCategory::MARKETING, $marketing ) );
+		$source->on_order_completed( 813, $order );
+		$this->assertCount( 0, $marketing );
+	}
+
+	public function test_legacy_v1_marker_older_than_seven_days_refuses_retry() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$order  = new class() {
+			/**
+			 * Order metadata map.
+			 *
+			 * @var array<string,mixed>
+			 */
+			public $meta = array( WooCommerceSource::ORDER_COMPLETED_TRACKED_META => 'receipts:[]' );
+
+			public function get_id() {
+				return 814;
+			}
+
+			public function get_customer_id() {
+				return 0;
+			}
+
+			public function get_total() {
+				return 49.50;
+			}
+
+			public function get_currency() {
+				return 'USD';
+			}
+
+			public function get_item_count() {
+				return 1;
+			}
+
+			public function get_date_created() {
+				return new \DateTimeImmutable( '-8 days' );
+			}
+
+			public function get_meta( $key ) {
+				return $this->meta[ $key ] ?? '';
+			}
+
+			public function update_meta_data( $key, $value ) {
+				$this->meta[ $key ] = $value;
+			}
+
+			public function save() {}
+		};
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 814, $order );
+		$this->assertCount( 0, $events );
+		$this->assertSame( 'receipts:[]', $order->get_meta( WooCommerceSource::ORDER_COMPLETED_TRACKED_META ) );
+	}
+
+	public function test_expired_uncontested_claim_cannot_be_renewed() {
+		$db    = $GLOBALS['wpdb'];
+		$claim = OrderDeliveryClaim::acquire( 815, 'completed', $db );
+		$this->assertNotNull( $claim );
+		$key              = array_key_first( $db->rows );
+		$expired          = '1:expiredtoken';
+		$db->rows[ $key ] = $expired;
+		$token_prop       = new \ReflectionProperty( OrderDeliveryClaim::class, 'token' );
+		$token_prop->setAccessible( true );
+		$token_prop->setValue( $claim, $expired );
+		$this->assertFalse( $claim->renew() );
+		$this->assertSame( $expired, $db->rows[ $key ] );
+	}
+
+	public function test_external_marker_overwrite_before_save_aborts_delivery() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$external = 'receipts:v2:{"until":' . ( time() + 3600 ) . ',"remaining":[]}';
+		$order    = new class( $external ) {
+			/**
+			 * External marker written by another worker.
+			 *
+			 * @var string
+			 */
+			private $external;
+
+			/**
+			 * Number of forced meta reads.
+			 *
+			 * @var int
+			 */
+			private $reads = 0;
+
+			/**
+			 * Shared persisted metadata.
+			 *
+			 * @var array<string,mixed>
+			 */
+			public $shared_meta = array();
+
+			/**
+			 * Order metadata map.
+			 *
+			 * @var array<string,mixed>
+			 */
+			public $meta = array();
+
+			public function __construct( $external ) {
+				$this->external = $external;
+			}
+
+			public function read_meta_data( $force = false ) {
+				if ( $force ) {
+					++$this->reads;
+					if ( 2 === $this->reads ) {
+						$this->shared_meta[ WooCommerceSource::ORDER_COMPLETED_TRACKED_META ] = $this->external;
+					}
+					$this->meta = $this->shared_meta;
+				}
+			}
+
+			public function get_id() {
+				return 816;
+			}
+
+			public function get_customer_id() {
+				return 0;
+			}
+
+			public function get_total() {
+				return 49.50;
+			}
+
+			public function get_currency() {
+				return 'USD';
+			}
+
+			public function get_item_count() {
+				return 1;
+			}
+
+			public function get_meta( $key ) {
+				return $this->meta[ $key ] ?? '';
+			}
+
+			public function update_meta_data( $key, $value ) {
+				$this->meta[ $key ] = $value;
+			}
+
+			public function save() {
+				$this->shared_meta = $this->meta;
+			}
+		};
+		$events   = array();
+		$bus      = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 816, $order );
+		$this->assertCount( 0, $events );
+		$this->assertSame( $external, $order->shared_meta[ WooCommerceSource::ORDER_COMPLETED_TRACKED_META ] );
 	}
 }

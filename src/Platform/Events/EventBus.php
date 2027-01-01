@@ -132,7 +132,11 @@ final class EventBus {
 				continue;
 			}
 			if ( ! $was_accepted && $attempt ) {
-				$attempt( $subscriber->id(), false );
+				try {
+					$attempt( $subscriber->id(), false );
+				} catch ( \Throwable $e ) {
+					$this->log( $subscriber->id() . ' restore failed on ' . $event->name() . ': ' . $e->getMessage() );
+				}
 			}
 			if ( $was_accepted ) {
 				++$accepted;
