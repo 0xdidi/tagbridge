@@ -132,10 +132,11 @@ if(stats&&userId!=null&&!identified){gtag('set','user_id',userId);identified=tru
 if(opts.mode!=='require'||stats){start();}
 }
 function sync(){
-stats=read(opts.statsCat);marketing=read(opts.mktCat);update();
+var nextStats=read(opts.statsCat),nextMarketing=read(opts.mktCat);
+if(started&&stats===nextStats&&marketing===nextMarketing)return;
+stats=nextStats;marketing=nextMarketing;update();
 }
 document.addEventListener(window.tagbridgeConsentEvent||'wp_listen_for_consent_change',sync);
-if(opts.mode!=='require'){sync();}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',sync);}else{sync();}
 })();
 JS;

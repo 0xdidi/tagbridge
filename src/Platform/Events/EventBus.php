@@ -59,9 +59,10 @@ final class EventBus {
 	 * @param Event         $event Event to dispatch.
 	 * @param string[]      $skip_subscribers Already accepted deliveries for this occurrence.
 	 * @param callable|null $on_accept Persist a newly accepted subscriber before continuing.
+	 * @param callable|null $attempt Reserve before delivery and restore on explicit failure.
 	 * @return int Number of subscribers that accepted the event without throwing.
 	 */
-	public function dispatch( Event $event, array $skip_subscribers = array(), $on_accept = null ) {
+	public function dispatch( Event $event, array $skip_subscribers = array(), $on_accept = null, $attempt = null ) {
 		/**
 		 * Fires immediately before an event is evaluated and fanned out.
 		 *
@@ -120,11 +121,17 @@ final class EventBus {
 				)
 			);
 
+			if ( $attempt && ! $attempt( $subscriber->id(), true ) ) {
+				break;
+			}
 			try {
 				$was_accepted = false !== $subscriber->handle_event( $scoped_event );
 			} catch ( \Throwable $e ) {
 				$this->log( $subscriber->id() . ' failed on ' . $event->name() . ': ' . $e->getMessage() );
 				continue;
+			}
+			if ( ! $was_accepted && $attempt ) {
+				$attempt( $subscriber->id(), false );
 			}
 			if ( $was_accepted ) {
 				++$accepted;

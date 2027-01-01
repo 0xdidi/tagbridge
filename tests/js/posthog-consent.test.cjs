@@ -21,7 +21,7 @@ test('PostHog consent withdrawal clears identified state and device before anony
     consent=false; handlers.wp_listen_for_consent_change({detail:{statistics:'deny'}});
     const reset=calls.findIndex(c=>c[0]==='reset'&&c[1]===true);
     const memory=calls.findIndex(c=>c[0]==='set_config'&&c[1].persistence==='memory');
-    assert.ok(memory>=0&&reset>memory);
+    assert.ok(reset>=0&&memory>reset);
     assert.equal(calls.slice(reset).some(c=>c[0]==='identify'),false);
     consent=true; handlers.wp_listen_for_consent_change({detail:{statistics:'allow'}});
     assert.equal(calls.filter(c=>c[0]==='identify').length,2);
@@ -49,7 +49,8 @@ test('PostHog Require clears identity and recording on withdrawal, and restores 
     const stop=calls.findIndex(c=>c[0]==='stopSessionRecording');
     const reset=calls.findIndex(c=>c[0]==='reset'&&c[1]===true);
     const out=calls.findIndex(c=>c[0]==='opt_out_capturing');
-    assert.ok(stop>=0&&reset>stop&&out>reset);
+    const memory=calls.findIndex(c=>c[0]==='set_config'&&c[1].persistence==='memory');
+    assert.ok(stop>=0&&reset>stop&&out>reset&&memory>out);
     consent=true; handlers.wp_listen_for_consent_change({detail:{statistics:'allow'}});
     assert.equal(calls.filter(c=>c[0]==='init').length,1);
     assert.equal(calls.filter(c=>c[0]==='identify').length,2);

@@ -45,6 +45,7 @@ test('GA4 recognizes consent provider after DOM readiness; cookieless explicitly
     h.handlers.DOMContentLoaded();
     assert.equal(h.scripts.length,1);
     const advanced = harness('cookieless_until_consent', {api:false});
+    advanced.handlers.DOMContentLoaded();
     assert.equal(advanced.scripts.length,1);
     assert.equal(advanced.window.dataLayer[0][2].analytics_storage,'denied');
     assert.equal(harness('off').scripts.length,1);
@@ -55,6 +56,7 @@ test('GA4 recognizes consent provider after DOM readiness; cookieless explicitly
 test('GA4 cookieless tracking never starts with an identifier before browser grant', () => {
     for (const api of [false, true]) {
         const h = harness('cookieless_until_consent', {api, userId:'php-granted-hash'});
+        h.handlers.DOMContentLoaded();
         const config = h.window.dataLayer.find(args => args[0] === 'config');
         assert.ok(config);
         assert.equal(config[2].user_id, undefined);
@@ -74,10 +76,24 @@ test('GA4 only attaches stable identity after grant and clears it on revoke', ()
 
 test('GA4 returning consented visitor queues consent and identity before initial page view', () => {
     const h = harness('cookieless_until_consent', {granted:true, userId:'returning-user'});
+    h.handlers.DOMContentLoaded();
     const q = h.window.dataLayer;
     const config = q.findIndex(a => a[0] === 'config');
     const granted = q.findIndex(a => a[0] === 'consent' && a[1] === 'update' && a[2].analytics_storage === 'granted');
     const identity = q.findIndex(a => a[0] === 'set' && a[1] === 'user_id' && a[2] === 'returning-user');
     assert.ok(granted >= 0 && granted < identity && identity < config);
     assert.equal(h.scripts.length, 1);
+});
+
+test('a consent API loaded after wp_head resolves before configuration and identical signals are ignored', () => {
+    const h = harness('cookieless_until_consent', {api:false, userId:'returning'});
+    assert.equal(h.scripts.length,0);
+    h.window.tagbridgeHasConsent = category => category === 'statistics';
+    h.handlers.DOMContentLoaded();
+    h.handlers.wp_listen_for_consent_change();
+    const q=h.window.dataLayer;
+    assert.equal(q.filter(a=>a[0]==='consent' && a[1]==='update').length,1);
+    assert.equal(q.filter(a=>a[0]==='config').length,1);
+    assert.ok(q.findIndex(a=>a[0]==='set' && a[2]==='returning')>=0);
+    assert.equal(q.at(-1)[0],'config');
 });
