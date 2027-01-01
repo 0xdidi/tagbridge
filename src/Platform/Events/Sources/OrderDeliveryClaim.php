@@ -120,14 +120,16 @@ final class OrderDeliveryClaim {
 	 * @return bool
 	 */
 	public function renew() {
-		$next = ( time() + self::TTL ) . ':' . bin2hex( random_bytes( 16 ) );
+		$now  = time();
+		$next = ( $now + self::TTL ) . ':' . bin2hex( random_bytes( 16 ) );
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Atomic compare-and-swap on the site options table.
 		$changed = $this->db->query(
 			$this->db->prepare(
-				"UPDATE {$this->db->options} SET option_value = %s WHERE option_name = %s AND option_value = %s",
+				"UPDATE {$this->db->options} SET option_value = %s WHERE option_name = %s AND option_value = %s AND CAST(SUBSTRING_INDEX(option_value, ':', 1) AS UNSIGNED) > %d",
 				$next,
 				$this->key,
-				$this->token
+				$this->token,
+				$now
 			)
 		);
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared

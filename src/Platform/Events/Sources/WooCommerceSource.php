@@ -67,13 +67,6 @@ final class WooCommerceSource {
 	const ORDER_CONSENT_SNAPSHOT_META = '_tagbridge_consent_snapshot';
 
 	/**
-	 * Seconds a pre-upgrade pending marker blocks a duplicate dispatch.
-	 *
-	 * @var int
-	 */
-	const CLAIM_TTL = 300;
-
-	/**
 	 * Shared event bus.
 	 *
 	 * @var EventBus
@@ -505,6 +498,9 @@ final class WooCommerceSource {
 		if ( $order instanceof \WC_Abstract_Order ) {
 			$fresh = wc_get_order( (int) $order->get_id() );
 			if ( ! $fresh instanceof \WC_Abstract_Order || $fresh->get_id() !== $order->get_id() ) {
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					error_log( 'Tagbridge: WooCommerce unable to reload order during ' . $event_name . '.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				}
 				return;
 			}
 			$storage = clone $fresh;
@@ -512,19 +508,21 @@ final class WooCommerceSource {
 		if ( method_exists( $storage, 'read_meta_data' ) ) {
 			$storage->read_meta_data( true );
 		}
-		$targets   = array_keys( $this->bus->subscribers() );
-		$remaining = array_fill_keys( $targets, 3 );
-		$until     = time() + 86400;
-		$marker    = $claim ? (string) $storage->get_meta( $idempotency_meta ) : '';
+		$targets     = array_keys( $this->bus->subscribers() );
+		$remaining   = array_fill_keys( $targets, 3 );
+		$until       = time() + 86400;
+		$marker      = $claim ? (string) $storage->get_meta( $idempotency_meta ) : '';
+		$last_marker = $marker;
+		$legacy_v1   = false;
 		if ( 0 === strpos( $marker, 'receipts:v2:' ) ) {
 			$state = json_decode( substr( $marker, 12 ), true );
-			if ( ! is_int( $state['until'] ?? null ) || $state['until'] <= time() || ! is_array( $state['remaining'] ?? null ) ) {
+			if ( ! is_array( $state ) || ! is_int( $state['until'] ?? null ) || $state['until'] <= time() || ! is_array( $state['remaining'] ?? null ) ) {
 				return;
 			}
 			$until     = $state['until'];
 			$remaining = $state['remaining'];
-			foreach ( $remaining as $count ) {
-				if ( ! is_int( $count ) || $count < 1 || $count > 3 ) {
+			foreach ( $remaining as $target_id => $count ) {
+				if ( ! is_string( $target_id ) || ! in_array( $target_id, $targets, true ) || ! is_int( $count ) || $count < 1 || $count > 3 ) {
 					return;
 				}
 			}
@@ -533,12 +531,23 @@ final class WooCommerceSource {
 			if ( ! is_array( $prior ) || array_values( $prior ) !== $prior || array_filter( $prior, 'is_string' ) !== $prior ) {
 				return;
 			}
+			// Legacy v1 markers have no expiry or closed target set. Ignore
+			// orders older than 7 days to prevent retroactive delivery to newly
+			// enabled destinations, and rewrite seen v1 markers to bounded v2.
+			$created = method_exists( $order, 'get_date_created' ) ? $order->get_date_created() : null;
+			if ( is_object( $created ) && method_exists( $created, 'getTimestamp' ) && (int) $created->getTimestamp() <= time() - ( 7 * 86400 ) ) {
+				return;
+			}
+			$legacy_v1 = true;
 			$remaining = array_diff_key( $remaining, array_flip( $prior ) );
 		} elseif ( '' !== $marker && ( 0 !== strpos( $marker, 'pending:' ) || (int) substr( $marker, 8 ) > time() - OrderDeliveryClaim::TTL ) ) {
 			return;
 		}
 		$receipts = array_diff( $targets, array_keys( $remaining ) );
 		if ( ! array_diff( $targets, $receipts ) ) {
+			if ( $legacy_v1 && $claim ) {
+				$this->persist_receipts_v2( $storage, $claim, $idempotency_meta, $until, array(), $last_marker );
+			}
 			return;
 		}
 
@@ -556,6 +565,7 @@ final class WooCommerceSource {
 		}
 		$denied_consent = $this->snapshot_denied_categories( $storage );
 		$properties     = array_merge( $this->order_properties( $order ), $extra_properties );
+		$left           = array();
 		$this->bus->dispatch(
 			new Event(
 				$event_name,
@@ -573,40 +583,79 @@ final class WooCommerceSource {
 			),
 			$receipts,
 			null,
-			$claim ? function ( $subscriber_id, $reserve ) use ( $storage, $claim, $idempotency_meta, &$remaining, $until ) {
+			$claim ? function ( $subscriber_id, $reserve ) use ( $storage, $claim, $idempotency_meta, &$remaining, &$left, $until, &$last_marker ) {
 				// Remove the destination durably before calling it. Only an
 				// explicit refusal permits another attempt. A crash, exception
 				// or lost lease must never replay an ambiguous external send.
-				static $left = 0;
+				$next_remaining = $remaining;
 				if ( $reserve ) {
-					$left = $remaining[ $subscriber_id ] - 1;
-					unset( $remaining[ $subscriber_id ] );
-				} elseif ( $left > 0 ) {
-					$remaining[ $subscriber_id ] = $left;
+					if ( ! is_string( $subscriber_id ) || ! isset( $next_remaining[ $subscriber_id ] ) || ! is_int( $next_remaining[ $subscriber_id ] ) || $next_remaining[ $subscriber_id ] < 1 ) {
+						return false;
+					}
+					$attempts_left = $next_remaining[ $subscriber_id ] - 1;
+					unset( $next_remaining[ $subscriber_id ] );
 				} else {
-					return true;
+					$attempts_left = ( is_string( $subscriber_id ) && isset( $left[ $subscriber_id ] ) ) ? (int) $left[ $subscriber_id ] : 0;
+					unset( $left[ $subscriber_id ] );
+					if ( $attempts_left > 0 ) {
+						$next_remaining[ $subscriber_id ] = $attempts_left;
+					} else {
+						return true;
+					}
 				}
-				$json = wp_json_encode(
-					array(
-						'until'     => $until,
-						'remaining' => $remaining,
-					)
-				);
-				if ( ! is_string( $json ) || ! $claim->renew() ) {
-					throw new \RuntimeException( 'Unable to reserve delivery.' );
+				$this->persist_receipts_v2( $storage, $claim, $idempotency_meta, $until, $next_remaining, $last_marker );
+				if ( $reserve ) {
+					$left[ $subscriber_id ] = $attempts_left;
 				}
-				$encoded = 'receipts:v2:' . $json;
-				$storage->update_meta_data( $idempotency_meta, $encoded );
-				$this->save_tracking_meta( $storage );
-				if ( method_exists( $storage, 'read_meta_data' ) ) {
-					$storage->read_meta_data( true );
-				}
-				if ( $encoded !== $storage->get_meta( $idempotency_meta ) || ! $claim->renew() ) {
-					throw new \RuntimeException( 'Unable to verify delivery reservation.' );
-				}
+				$remaining = $next_remaining;
 				return true;
 			} : null
 		);
+	}
+
+	/**
+	 * Persist a bounded v2 receipt marker with pre- and post-save fencing.
+	 *
+	 * Cross-table options/order-meta writes cannot be made truly atomic without
+	 * schema changes. Fencing renews the claim and verifies the expected marker
+	 * both before and after saving; destination event-ID deduplication remains
+	 * the residual backstop if another worker races the save window.
+	 *
+	 * @param object             $storage          Isolated order metadata handle.
+	 * @param OrderDeliveryClaim $claim            Active delivery claim.
+	 * @param string             $idempotency_meta Lifecycle marker meta key.
+	 * @param int                $until            Expiry Unix timestamp.
+	 * @param array<string,int>  $remaining        Remaining attempts per target.
+	 * @param string             $last_marker      Last expected marker value, updated on success.
+	 * @return void
+	 * @throws \RuntimeException When encoding, lease renewal, or marker fencing fails.
+	 */
+	private function persist_receipts_v2( $storage, OrderDeliveryClaim $claim, $idempotency_meta, $until, array $remaining, &$last_marker ) {
+		$json = wp_json_encode(
+			array(
+				'until'     => $until,
+				'remaining' => $remaining,
+			)
+		);
+		if ( ! is_string( $json ) || ! $claim->renew() ) {
+			throw new \RuntimeException( 'Unable to reserve delivery.' );
+		}
+		if ( method_exists( $storage, 'read_meta_data' ) ) {
+			$storage->read_meta_data( true );
+		}
+		if ( (string) $storage->get_meta( $idempotency_meta ) !== $last_marker ) {
+			throw new \RuntimeException( 'Unable to reserve delivery.' );
+		}
+		$encoded = 'receipts:v2:' . $json;
+		$storage->update_meta_data( $idempotency_meta, $encoded );
+		$this->save_tracking_meta( $storage );
+		if ( method_exists( $storage, 'read_meta_data' ) ) {
+			$storage->read_meta_data( true );
+		}
+		if ( $encoded !== (string) $storage->get_meta( $idempotency_meta ) || ! $claim->renew() ) {
+			throw new \RuntimeException( 'Unable to verify delivery reservation.' );
+		}
+		$last_marker = $encoded;
 	}
 
 	/**

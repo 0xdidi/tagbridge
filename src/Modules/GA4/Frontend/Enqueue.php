@@ -133,8 +133,11 @@ if(opts.mode!=='require'||stats){start();}
 }
 function sync(){
 var nextStats=read(opts.statsCat),nextMarketing=read(opts.mktCat);
-if(started&&stats===nextStats&&marketing===nextMarketing)return;
+if(stats!==nextStats||marketing!==nextMarketing){
 stats=nextStats;marketing=nextMarketing;update();
+}else if(!started&&(opts.mode!=='require'||stats)){
+start();
+}
 }
 document.addEventListener(window.tagbridgeConsentEvent||'wp_listen_for_consent_change',sync);
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',sync);}else{sync();}
