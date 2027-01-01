@@ -40,3 +40,24 @@ jobs:
       - run: npm run test:wordpress
       - if: always()
         run: npm run env:stop
+
+
+  release-artifact:
+    name: Published upgrade, order storage and plugin checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_ref || github.ref }}
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: bash bin/test-release-artifact.sh
