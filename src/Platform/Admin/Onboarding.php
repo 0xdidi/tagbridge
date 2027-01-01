@@ -51,7 +51,7 @@ final class Onboarding {
 	 * @return bool
 	 */
 	public static function is_fresh() {
-		return empty( Options::all() );
+		return ! Options::has_stored_settings();
 	}
 
 	/**
@@ -95,7 +95,7 @@ final class Onboarding {
 	 * @return array
 	 */
 	public static function apply_selection( array $options, array $known, array $requested, array $enabled ) {
-		$fresh    = empty( $options );
+		$fresh    = ! Options::has_stored_settings( $options );
 		$selected = array_values( array_intersect( $known, array_filter( $requested, 'is_string' ) ) );
 		$modules  = is_array( $options['modules'] ?? null ) ? $options['modules'] : array();
 		if ( $fresh ) {

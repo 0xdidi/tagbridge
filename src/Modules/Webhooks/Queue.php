@@ -99,7 +99,7 @@ final class Queue {
 	 * @return bool
 	 */
 	public static function enqueue( Event $event ) {
-		if ( ! Options::is_module_enabled( Module::ID ) || ! Settings::is_configured() || ! Settings::is_event_enabled( $event->name() ) || $event->context( 'cookieless', false ) || $event->context( 'excluded', false ) ) {
+		if ( ! Options::is_module_enabled( Module::ID, true ) || ! Settings::is_configured() || ! Settings::is_event_enabled( $event->name() ) || $event->context( 'cookieless', false ) || $event->context( 'excluded', false ) ) {
 			return false;
 		}
 		// Direct callers must not bypass the consent gate. Lifecycle events
@@ -134,7 +134,8 @@ final class Queue {
 		$old = is_array( $old_value ) ? $old_value : array();
 		$new = is_array( $new_value ) ? $new_value : array();
 
-		if ( empty( $new['modules'][ Module::ID ] ) || empty( $new[ Module::ID ]['endpoint_url'] ) ) {
+		$modules = isset( $new['modules'] ) && is_array( $new['modules'] ) ? $new['modules'] : array();
+		if ( ! ( $modules[ Module::ID ] ?? true ) || empty( $new[ Module::ID ]['endpoint_url'] ) ) {
 			self::stop();
 			return;
 		}
@@ -169,7 +170,7 @@ final class Queue {
 		Settings::flush_cache();
 		GlobalSettings::flush_cache();
 
-		if ( ! Options::is_module_enabled( Module::ID ) || ! Settings::is_configured() || ! Settings::is_event_enabled( $row['event_name'] ) ) {
+		if ( ! Options::is_module_enabled( Module::ID, true ) || ! Settings::is_configured() || ! Settings::is_event_enabled( $row['event_name'] ) ) {
 			return false;
 		}
 		if ( Policy::CONSENT_OFF !== GlobalSettings::consent_mode() && ! PrivacyGate::has_consent_provider() ) {

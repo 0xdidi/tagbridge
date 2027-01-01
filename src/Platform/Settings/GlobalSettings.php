@@ -51,7 +51,7 @@ final class GlobalSettings {
 
 		// Existing installations never opted into the new native banner.
 		// Fresh onboarding persists an explicit provider selection.
-		if ( ! array_key_exists( 'consent_provider', $stored ) && ! empty( Options::all() ) ) {
+		if ( ! array_key_exists( 'consent_provider', $stored ) && Options::has_stored_settings() ) {
 			$merged['consent_provider'] = 'external';
 		}
 

@@ -21,6 +21,8 @@ Tagbridge is an independent, open-source project and is not affiliated with, end
 | **Slack & Discord Alerts** | Independently routed, queued operational notifications without customer contact details. |
 | **Webhooks** (`src/Modules/Webhooks/`) | Normalized JSON payloads with optional HMAC-SHA256 signing (`X-Tagbridge-Signature`), per-event toggles, durable background delivery with bounded retries, an Activity tab, and a live test delivery button. |
 
+On fresh installs, **Webhooks** is enabled by default (dormant until an endpoint URL is saved); **PostHog** and all other integrations start disabled until enabled in setup or the Integrations Hub.
+
 ## First-run setup
 
 New installations open a two-step setup wizard in Tagbridge: select the integrations you use, then configure the enabled tools and review privacy. Once setup is finished or skipped, its navigation link disappears. You can run setup again from Privacy & Settings; it only adds integrations and preserves credentials and existing settings. Enabled integrations appear as native WordPress admin submenus and disappear when disabled. Hub cards and submenus link to the same settings page.

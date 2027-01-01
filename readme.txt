@@ -68,7 +68,7 @@ Configure global rules once under **Privacy & Settings** and apply them consiste
 
 1. Install and activate **Tagbridge** from Plugins -> Add New (or upload `tagbridge.zip`).
 2. In the WordPress admin, open **Tagbridge**. On a new installation, the setup wizard lets you select the tools you use. After finishing or skipping setup, the wizard link disappears. You can run setup again from **Privacy & Settings** without losing existing settings. Enabled integrations appear in the WordPress admin submenu and are removed when disabled.
-3. Continue to the configuration checklist, or enable and configure tools directly from the **Integrations Hub**.
+3. Continue to the configuration checklist, or manage tools directly from the **Integrations Hub**. On fresh installs, **Webhooks** is enabled by default (and sends nothing until you save an endpoint URL), while **PostHog** and all other integrations start disabled until enabled.
 4. Enter each integration's credentials and save. Where supported, run the built-in connection check or verify event acceptance in the destination.
 5. Open **Privacy & Settings** to configure WordPress Consent API mode, Do Not Track, and excluded user roles across all enabled integrations.
 
@@ -96,7 +96,7 @@ Yes. Choose **Self-hosted or reverse proxy** in PostHog settings and enter your 
 
 = Can I send WordPress and WooCommerce events to Zapier, Make, n8n, or my own API? =
 
-Yes. Enable the **Webhooks** integration, enter your HTTPS endpoint URL (and an optional HMAC-SHA256 signing secret), pick the events you want to forward, and click **Send test webhook** to verify delivery. Normal events are queued locally and delivered through WP-Cron, with automatic retries for temporary failures. The Activity tab shows recent accepted, pending, failed, and skipped deliveries. HTTP acceptance does not guarantee that your downstream automation succeeded. On low-traffic sites, use a reliable system cron to trigger WP-Cron.
+Yes. **Webhooks** is enabled by default and sends nothing until an endpoint URL is saved. Open **Webhooks**, enter your HTTPS endpoint URL (and an optional HMAC-SHA256 signing secret), pick the events you want to forward, and click **Send test webhook** to verify delivery. Normal events are queued locally and delivered through WP-Cron, with automatic retries for temporary failures. The Activity tab shows recent accepted, pending, failed, and skipped deliveries. HTTP acceptance does not guarantee that your downstream automation succeeded. On low-traffic sites, use a reliable system cron to trigger WP-Cron.
 
 == Screenshots ==
 
@@ -179,6 +179,7 @@ No data is sent to any external service until you enable an integration and save
 == Changelog ==
 
 = 2.0.0 =
+* Changed default module states on fresh installs: Webhooks is now enabled by default (dormant until an endpoint URL is saved) and PostHog is disabled until toggled on; existing configured installations preserve their prior state automatically.
 * Added a customizable built-in visitor consent banner with category preferences, desktop/mobile live preview, layout, color and wording controls, and optional WordPress Consent API integration.
 * Unified integration settings URLs and preserved redirects from earlier links.
 * Added a resumable first-run setup wizard with integration selection, batch enablement, configuration and privacy checklist. Once completed or skipped, setup disappears from primary navigation and can be rerun from Privacy & Settings.
@@ -239,6 +240,7 @@ No data is sent to any external service until you enable an integration and save
 == Upgrade Notice ==
 
 = 2.0.0 =
+* Changed default module states on fresh installs: Webhooks is now enabled by default (dormant until an endpoint URL is saved) and PostHog is disabled until toggled on; existing configured installations preserve their prior state automatically.
 Improves consent and WooCommerce event reliability and adds queued webhook delivery. Delayed order events require recorded checkout consent in consent-enabled modes. Custom webhook fields are no longer forwarded by default; trusted private endpoints require an explicit opt-in.
 
 = 0.5.0 =

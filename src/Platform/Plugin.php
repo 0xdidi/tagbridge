@@ -97,7 +97,7 @@ final class Plugin {
 		$manifest = array(
 			'posthog'   => array(
 				'class'            => PostHogModule::class,
-				'default'          => true,
+				'default'          => false,
 				'label'            => static function () {
 					return __( 'PostHog', 'tagbridge' );
 				},
@@ -110,7 +110,7 @@ final class Plugin {
 			),
 			'webhooks'  => array(
 				'class'            => WebhooksModule::class,
-				'default'          => false,
+				'default'          => true,
 				'label'            => static function () {
 					return __( 'Webhooks', 'tagbridge' );
 				},
@@ -259,6 +259,7 @@ final class Plugin {
 
 		PrivacyGate::register();
 		Options::maybe_migrate_autoload();
+		Options::maybe_migrate_module_defaults();
 		add_action( 'switch_blog', array( self::class, 'flush_site_caches' ) );
 		add_action( 'template_redirect', array( self::class, 'protect_personalized_page' ), 0 );
 

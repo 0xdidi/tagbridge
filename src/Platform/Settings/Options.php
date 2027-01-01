@@ -102,6 +102,73 @@ final class Options {
 	}
 
 	/**
+	 * One-time migration: preserve configured module states across the default
+	 * flip (PostHog default-on -> default-off; Webhooks default-off -> default-on).
+	 *
+	 * Seeds explicit toggles only when a module already has credentials stored
+	 * and has no saved toggle key. Existing stored toggles are never overwritten,
+	 * and unconfigured modules receive no seed so the new defaults apply.
+	 *
+	 * The marker is persisted even when the option is currently empty (fresh
+	 * install) so a key or endpoint configured later is never mistaken for a
+	 * pre-change configuration on a subsequent request. Safe to call on every
+	 * request; after the first run it is a single array lookup.
+	 *
+	 * @return void
+	 */
+	public static function maybe_migrate_module_defaults() {
+		$all = self::all();
+		if ( ! empty( $all['_module_defaults_migrated'] ) ) {
+			return;
+		}
+
+		$modules = ( isset( $all['modules'] ) && is_array( $all['modules'] ) ) ? $all['modules'] : array();
+		$seeded  = false;
+
+		$posthog_key = ( isset( $all['posthog'] ) && is_array( $all['posthog'] ) && isset( $all['posthog']['project_api_key'] ) && is_string( $all['posthog']['project_api_key'] ) )
+			? trim( $all['posthog']['project_api_key'] )
+			: '';
+		if ( '' !== $posthog_key && ! array_key_exists( 'posthog', $modules ) ) {
+			$modules['posthog'] = true;
+			$seeded             = true;
+		}
+
+		$webhooks_url = ( isset( $all['webhooks'] ) && is_array( $all['webhooks'] ) && isset( $all['webhooks']['endpoint_url'] ) && is_string( $all['webhooks']['endpoint_url'] ) )
+			? trim( $all['webhooks']['endpoint_url'] )
+			: '';
+		if ( '' !== $webhooks_url && ! array_key_exists( 'webhooks', $modules ) ) {
+			$modules['webhooks'] = false;
+			$seeded              = true;
+		}
+
+		if ( $seeded ) {
+			$all['modules'] = $modules;
+		}
+
+		// Persist the marker even on an empty option so credentials saved later
+		// on a fresh install are never mistaken for a pre-change configuration.
+		$all['_module_defaults_migrated'] = 1;
+		self::persist( $all );
+	}
+
+	/**
+	 * Whether the stored settings contain any site/user data beyond internal
+	 * migration marker keys (prefixed with '_').
+	 *
+	 * @param array<string,mixed>|null $all Optional settings array; reads stored options when null.
+	 * @return bool
+	 */
+	public static function has_stored_settings( ?array $all = null ) {
+		$data = null === $all ? self::all() : $all;
+		foreach ( array_keys( $data ) as $key ) {
+			if ( ! is_string( $key ) || 0 !== strpos( $key, '_' ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Whether a module is enabled. Falls back to the supplied default when the
 	 * site owner has never toggled it.
 	 *

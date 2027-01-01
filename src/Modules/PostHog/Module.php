@@ -307,8 +307,9 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 	}
 
 	/**
-	 * Shared PostHog server-event queue. The legacy enabled-by-default module
-	 * setting is preserved for existing stores.
+	 * Shared PostHog server-event queue. PostHog is now default-off; existing
+	 * configured installs are preserved by the module-defaults migration
+	 * seeding an explicit toggle.
 	 *
 	 * @return Destination
 	 */
@@ -326,7 +327,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 			static function ( $row ) {
 				return Dispatcher::deliver( $row['payload'] );
 			},
-			true
+			false
 		);
 	}
 
