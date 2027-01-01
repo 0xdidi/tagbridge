@@ -147,6 +147,7 @@ final class EventBus {
 				}
 			}
 		}
+
 		return $accepted;
 	}
 

@@ -161,6 +161,9 @@ final class Settings {
 		if ( ! empty( $input['api_secret_clear'] ) ) {
 			$current['api_secret'] = '';
 		} elseif ( isset( $input['api_secret'] ) && is_string( $input['api_secret'] ) ) {
+			// Blank means "keep the saved secret" (never echoed into the
+			// form). Strip only control characters; sanitize_text_field()
+			// would mangle secrets containing %-encoded sequences.
 			$secret = trim( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $input['api_secret'] ) );
 			if ( '' !== $secret ) {
 				$current['api_secret'] = $secret;

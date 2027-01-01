@@ -81,4 +81,19 @@ final class PrivacyGateTest extends TestCase {
 		$this->assertTrue( PrivacyGate::decision( ConsentCategory::STATISTICS )['allowed'] );
 		$this->assertFalse( PrivacyGate::decision( ConsentCategory::MARKETING )['allowed'] );
 	}
+
+	public function test_truthy_nonboolean_provider_result_is_not_consent() {
+		Functions\when( 'get_option' )->justReturn(
+			array(
+				'global' => array(
+					'consent_mode'     => Policy::CONSENT_REQUIRE,
+					'consent_provider' => 'external',
+				),
+			)
+		);
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
+		Functions\when( 'wp_has_consent' )->justReturn( 'deny' );
+		$this->assertFalse( PrivacyGate::has_consent( ConsentCategory::STATISTICS ) );
+		$this->assertFalse( PrivacyGate::decision()['allowed'] );
+	}
 }

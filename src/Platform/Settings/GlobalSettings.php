@@ -60,6 +60,10 @@ final class GlobalSettings {
 		}
 
 		if ( ! Policy::is_valid_consent_mode( isset( $merged['consent_mode'] ) ? $merged['consent_mode'] : '' ) ) {
+			// A stored-but-invalid mode means settings were written and later
+			// corrupted/tampered with. Fail closed instead of silently
+			// downgrading to Off. (A never-saved install gets the Off default
+			// from defaults() above and never reaches this branch).
 			$merged['consent_mode'] = Policy::CONSENT_REQUIRE;
 		}
 

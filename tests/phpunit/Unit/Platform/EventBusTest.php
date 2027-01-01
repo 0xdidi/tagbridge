@@ -361,6 +361,23 @@ final class EventBusTest extends TestCase {
 		$this->assertSame( 1, $bus->dispatch( $event ) );
 	}
 
+	public function test_counts_only_accepted_subscribers() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		$bus = new EventBus();
+		foreach ( array( false, true, null ) as $index => $result ) {
+			$bus->subscribe(
+				$this->make_subscriber(
+					'sub' . $index,
+					ConsentCategory::STATISTICS,
+					static function () use ( $result ) {
+						return $result;
+					}
+				)
+			);
+		}
+		$this->assertSame( 2, $bus->dispatch( new Event( 'order_completed' ) ) );
+	}
+
 	public function test_restore_attempt_exception_is_logged_and_does_not_abort_later_subscribers() {
 		Functions\when( 'get_option' )->justReturn( array( 'global' => array( 'consent_mode' => Policy::CONSENT_REQUIRE ) ) );
 		$received = array();

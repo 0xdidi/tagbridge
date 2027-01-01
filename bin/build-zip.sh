@@ -16,7 +16,7 @@ mkdir -p "${DEST}" "$(dirname "${OUTPUT}")"
 cp "${ROOT}/tagbridge.php"  "${DEST}/"
 cp "${ROOT}/uninstall.php" "${DEST}/"
 cp "${ROOT}/readme.txt"    "${DEST}/"
-cp "${ROOT}/LICENSE"    "${DEST}/"
+cp "${ROOT}/LICENSE"       "${DEST}/"
 cp -R "${ROOT}/src"        "${DEST}/"
 cp -R "${ROOT}/assets"     "${DEST}/"
 cp -R "${ROOT}/languages"  "${DEST}/"
@@ -26,6 +26,7 @@ rm -rf "${DEST}/assets/img"
 cp "${ROOT}/composer.json" "${DEST}/"
 cp "${ROOT}/composer.lock" "${DEST}/"
 ( cd "${DEST}" && composer install --no-dev --optimize-autoloader --no-scripts --no-interaction --quiet )
+# Keep Composer manifests alongside bundled dependencies.
 
 find "${DEST}" -name ".DS_Store" -delete
 find "${DEST}" -name ".gitkeep" -delete

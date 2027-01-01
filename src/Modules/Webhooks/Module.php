@@ -182,6 +182,7 @@ final class Module implements ConfigurableModule, EventSubscriberInterface {
 				'message' => __( 'Please enter a valid http:// or https:// endpoint URL.', 'tagbridge' ),
 			);
 		}
+
 		$url = isset( $sanitized['endpoint_url'] ) ? (string) $sanitized['endpoint_url'] : '';
 		if ( '' === $url ) {
 			return array(

@@ -56,9 +56,26 @@ final class Options {
 	}
 
 	/**
-	 * Keep the settings option out of the autoloaded option cache.
+	 * Re-read the stored settings, bypassing the in-request cache.
 	 *
-	 * @param array $all Complete settings.
+	 * Mutators use this so a save never overwrites another request's (or an
+	 * earlier network-validated save flow's) changes with a stale snapshot.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private static function fresh() {
+		self::$cache = null;
+		return self::all();
+	}
+
+	/**
+	 * Persist the full settings array without autoloading it.
+	 *
+	 * The array contains secrets (PostHog key, GA4 API secret, webhook
+	 * signing secret), so it must not be loaded on every front-end request
+	 * via the autoloaded-options cache.
+	 *
+	 * @param array<string,mixed> $all Full settings array.
 	 * @return void
 	 */
 	private static function persist( array $all ) {
@@ -68,15 +85,20 @@ final class Options {
 	}
 
 	/**
-	 * Migrate existing nonempty options once; leave fresh installations fresh.
+	 * One-time migration: stop autoloading the settings option on existing
+	 * installs. The marker key makes the value change, so update_option()
+	 * writes (and applies the autoload flag) even on WordPress versions
+	 * that skip no-op updates. Safe to call on every request; after the
+	 * first run it is a single array lookup on the already-loaded option.
 	 *
 	 * @return void
 	 */
 	public static function maybe_migrate_autoload() {
 		$all = self::all();
-		if ( ! empty( $all ) && empty( $all['_autoload_migrated'] ) ) {
-			self::persist( $all );
+		if ( empty( $all ) || ! empty( $all['_autoload_migrated'] ) ) {
+			return;
 		}
+		self::persist( $all );
 	}
 
 	/**
@@ -103,14 +125,12 @@ final class Options {
 	 * @return void
 	 */
 	public static function set_module_enabled( $id, $on ) {
-		self::flush_cache();
-		$all = self::all();
+		$all = self::fresh();
 		if ( ! isset( $all['modules'] ) || ! is_array( $all['modules'] ) ) {
 			$all['modules'] = array();
 		}
 		$all['modules'][ $id ] = (bool) $on;
 		self::persist( $all );
-		self::$cache = null;
 	}
 
 	/**
@@ -132,11 +152,9 @@ final class Options {
 	 * @return void
 	 */
 	public static function save_module_data( $id, array $data ) {
-		self::flush_cache();
-		$all        = self::all();
+		$all        = self::fresh();
 		$all[ $id ] = $data;
 		self::persist( $all );
-		self::$cache = null;
 	}
 
 	/**
@@ -156,11 +174,9 @@ final class Options {
 	 * @return void
 	 */
 	public static function save_global_data( array $data ) {
-		self::flush_cache();
-		$all           = self::all();
+		$all           = self::fresh();
 		$all['global'] = $data;
 		self::persist( $all );
-		self::$cache = null;
 	}
 
 	/**
@@ -198,9 +214,10 @@ final class Options {
 			return;
 		}
 
-		self::flush_cache();
-		$all  = self::all();
-		$list = self::watchlist();
+		$all  = self::fresh();
+		$list = ( isset( $all['watchlist'] ) && is_array( $all['watchlist'] ) )
+			? array_values( $all['watchlist'] )
+			: array();
 
 		if ( $watched ) {
 			$list[] = $id;
@@ -211,6 +228,5 @@ final class Options {
 
 		$all['watchlist'] = $list;
 		self::persist( $all );
-		self::$cache = null;
 	}
 }

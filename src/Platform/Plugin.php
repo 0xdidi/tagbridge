@@ -28,6 +28,7 @@ use Tagbridge\Platform\Events\Sources\WooCommerceSource;
 use Tagbridge\Platform\Events\Sources\WordPressSource;
 use Tagbridge\Platform\Modules\Registry;
 use Tagbridge\Platform\Privacy\PrivacyGate;
+use Tagbridge\Platform\Settings\Options;
 
 /**
  * Wires the plugin together on init.
@@ -257,7 +258,7 @@ final class Plugin {
 		$this->booted = true;
 
 		PrivacyGate::register();
-		\Tagbridge\Platform\Settings\Options::maybe_migrate_autoload();
+		Options::maybe_migrate_autoload();
 		add_action( 'switch_blog', array( self::class, 'flush_site_caches' ) );
 		add_action( 'template_redirect', array( self::class, 'protect_personalized_page' ), 0 );
 

@@ -110,10 +110,12 @@ final class Enqueue {
 			$pageview                   = ! empty( $config['capture_pageview'] );
 			$config['capture_pageview'] = false;
 			$init_js                    = $this->loader() . "\n" . $this->init_call( $key, $config );
-			// Queue reset only after opt-in has restored the persistent store.
-			$first    = $reset . ( $pageview ? 'posthog.capture("$pageview");' : '' );
+			// Run logout reset before opt-in because reset clears explicit opt-in/out state;
+			// init already loaded the persistent store in Require mode, so opt-in restores nothing.
+			// Keep the manual pageview after opt-in so a persisted opt-out cannot drop it.
+			$first    = $pageview ? 'posthog.capture("$pageview");' : '';
 			$identify = PrivacyGate::has_consent( ConsentCategory::STATISTICS ) ? $this->identify_call() : '';
-			$stub     = $this->consent_wait_stub( $init_js, $respect_dnt, $identify, $config['persistence'] ?? 'localStorage+cookie', empty( $config['disable_session_recording'] ), $first );
+			$stub     = $this->consent_wait_stub( $init_js, $respect_dnt, $identify, $config['persistence'] ?? 'localStorage+cookie', empty( $config['disable_session_recording'] ), $first, $reset );
 			wp_print_inline_script_tag( $stub, array( 'id' => 'tagbridge-posthog-consent' ) );
 			return;
 		}
@@ -153,15 +155,21 @@ final class Enqueue {
 	/**
 	 * Build a cache-safe WP Consent API listener that loads PostHog once consent is granted.
 	 *
+	 * On first grant, runs init, optional logout reset (before opt-in because reset
+	 * clears explicit opt-in/out state; init already loaded the persistent store in
+	 * Require mode, so opt-in restores nothing), opt_in_capturing, first-grant
+	 * post-opt-in commands (such as the manual pageview), and identify.
+	 *
 	 * @param string $init_js     PostHog loader and init JavaScript.
 	 * @param bool   $respect_dnt Whether to honor navigator.doNotTrack client-side.
 	 * @param string $identify_js Consented identity command.
 	 * @param string $persistence Original persistence mode.
-	 * @param bool   $replay Whether session recording is enabled.
-	 * @param string $first First-grant reset and pageview commands.
+	 * @param bool   $replay      Whether session recording is enabled.
+	 * @param string $first       First-grant post-opt-in commands (e.g. manual pageview).
+	 * @param string $reset_js    Optional logout reset command run between init and opt-in.
 	 * @return string
 	 */
-	private function consent_wait_stub( $init_js, $respect_dnt, $identify_js = '', $persistence = 'localStorage+cookie', $replay = false, $first = '' ) {
+	private function consent_wait_stub( $init_js, $respect_dnt, $identify_js = '', $persistence = 'localStorage+cookie', $replay = false, $first = '', $reset_js = '' ) {
 		$dnt_guard = $respect_dnt
 			? 'if(navigator.doNotTrack==="1"||window.doNotTrack==="1"||navigator.globalPrivacyControl===true){return;}'
 			: '';
@@ -172,7 +180,7 @@ final class Enqueue {
 			. 'function hasConsent(){return typeof window.tagbridgeHasConsent==="function"&&window.tagbridgeHasConsent(cat)===true;}'
 			. 'function identify(){' . $identify_js . '}'
 			. 'function sync(){var grant=hasConsent();if(grant===on){return;}on=grant;'
-			. 'if(grant){if(!window.__tagbridgePostHogLoaded){window.__tagbridgePostHogLoaded=true;' . $init_js . 'if(window.posthog&&window.posthog.opt_in_capturing){window.posthog.opt_in_capturing({captureEventName:false});}' . $first . 'identify();return;}'
+			. 'if(grant){if(!window.__tagbridgePostHogLoaded){window.__tagbridgePostHogLoaded=true;' . $init_js . $reset_js . 'if(window.posthog&&window.posthog.opt_in_capturing){window.posthog.opt_in_capturing({captureEventName:false});}' . $first . 'identify();return;}'
 			. 'var ph=window.posthog;if(!ph){return;}if(ph.set_config){ph.set_config({persistence:persistence});}if(ph.opt_in_capturing){ph.opt_in_capturing({captureEventName:false});}if(replay&&ph.startSessionRecording){ph.startSessionRecording();}identify();}'
 			// Switch to memory before reset(true) so the fresh anonymous ID is never written to the persistent store; opt out after reset because reset clears consent.
 			. 'else if(window.__tagbridgePostHogLoaded){var ph=window.posthog;if(!ph){return;}if(ph.stopSessionRecording){ph.stopSessionRecording();}if(ph.set_config){ph.set_config({persistence:"memory"});}if(ph.reset){ph.reset(true);}if(ph.opt_out_capturing){ph.opt_out_capturing();}}}'

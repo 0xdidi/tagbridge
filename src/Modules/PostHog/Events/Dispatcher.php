@@ -69,29 +69,37 @@ final class Dispatcher {
 	 * @param string              $event_key   Settings/event key (Schema key).
 	 * @param string              $distinct_id Resolved distinct id.
 	 * @param array<string,mixed> $properties  Event properties.
-	 * @param bool                $use_request_context Whether the request belongs to the event visitor.
-	 * @return void
+	 * @param bool                $use_request_context Whether the originating browser is present.
+	 * @return bool
 	 */
 	public function capture( $event_key, $distinct_id, array $properties = array(), $use_request_context = true ) {
 		if ( '' === (string) $distinct_id || ! Settings::is_server_event_enabled( $event_key ) ) {
-			return;
+			return false;
 		}
 
 		$events = Schema::all_events();
 		if ( ! isset( $events[ $event_key ] ) ) {
-			return;
+			return false;
 		}
 
 		$client = $this->client();
 		if ( null === $client ) {
-			return;
+			return false;
 		}
 
 		$properties = $this->prepare_properties( (string) $distinct_id, $properties, $use_request_context );
 
 		if ( ! $client->capture( $distinct_id, $events[ $event_key ], $properties ) ) {
 			$this->log( 'capture ' . $event_key . ' failed: ' . $client->last_error() );
+			return false;
 		}
+		// WooCommerce lifecycle receipts must not record an in-memory SDK
+		// enqueue as successful delivery. Flush immediately for these events.
+		if ( ! $use_request_context && ! $client->flush() ) {
+			$this->log( 'lifecycle flush failed: ' . $client->last_error() );
+			return false;
+		}
+		return true;
 	}
 
 	/**
@@ -179,7 +187,7 @@ final class Dispatcher {
 	 *
 	 * @param string              $distinct_id Resolved distinct id.
 	 * @param array<string,mixed> $properties  Base event properties.
-	 * @param bool                $use_request_context Whether the request belongs to the event visitor.
+	 * @param bool                $use_request_context Whether the originating browser is present.
 	 * @return array<string,mixed>
 	 */
 	public function prepare_properties( $distinct_id, array $properties, $use_request_context = true ) {
@@ -273,6 +281,8 @@ final class Dispatcher {
 	 * @return void
 	 */
 	public function alias( $distinct_id, $alias ) {
+		// Never merge an unvalidated/identified id into a person: the alias
+		// usually comes from the visitor-controlled posthog-js cookie.
 		if ( ! Resolver::is_valid_anonymous_id( $alias ) || $alias === $distinct_id ) {
 			return;
 		}

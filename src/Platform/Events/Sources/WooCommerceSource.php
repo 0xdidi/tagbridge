@@ -9,6 +9,7 @@ namespace Tagbridge\Platform\Events\Sources;
 
 use Tagbridge\Core\Events\Event;
 use Tagbridge\Core\Events\Schema;
+use Tagbridge\Core\Privacy\ConsentCategory;
 use Tagbridge\Core\Privacy\Policy;
 use Tagbridge\Platform\Events\EventBus;
 use Tagbridge\Platform\Privacy\PrivacyGate;
@@ -53,6 +54,17 @@ final class WooCommerceSource {
 	 * @var string
 	 */
 	const ORDER_DENIED_CONSENT_META = '_tagbridge_denied_consent';
+
+	/**
+	 * Order meta marking that a consent snapshot was taken at checkout.
+	 *
+	 * Distinguishes "snapshot taken, nothing denied" from "no snapshot"
+	 * (admin/API/renewal/imported/pre-plugin orders), which must not be
+	 * treated as consented in Require/Cookieless modes.
+	 *
+	 * @var string
+	 */
+	const ORDER_CONSENT_SNAPSHOT_META = '_tagbridge_consent_snapshot';
 
 	/**
 	 * Shared event bus.
@@ -291,11 +303,9 @@ final class WooCommerceSource {
 			$order->update_meta_data( self::ORDER_EXCLUDED_META, '1' );
 		}
 
-		if ( Policy::CONSENT_OFF !== GlobalSettings::consent_mode() ) {
-			// An empty array means consent was checked and no category was denied.
-			// Missing metadata, including legacy orders, is not proof of consent.
-			$order->update_meta_data( self::ORDER_DENIED_CONSENT_META, PrivacyGate::denied_consent_categories() );
-		}
+		$denied_consent = Policy::CONSENT_OFF === GlobalSettings::consent_mode() ? ConsentCategory::all() : PrivacyGate::denied_consent_categories();
+		$order->update_meta_data( self::ORDER_DENIED_CONSENT_META, $denied_consent );
+		$order->update_meta_data( self::ORDER_CONSENT_SNAPSHOT_META, '1' );
 
 		/**
 		 * Allow integration modules to persist attribution or identity metadata on the order at checkout.
@@ -554,11 +564,9 @@ final class WooCommerceSource {
 		if ( $excluded ) {
 			return;
 		}
-
-		$denied_consent = $storage->get_meta( self::ORDER_DENIED_CONSENT_META );
+		$denied_consent = $this->snapshot_denied_categories( $storage );
 		$properties     = array_merge( $this->order_properties( $order ), $extra_properties );
 		$left           = array();
-
 		$this->bus->dispatch(
 			new Event(
 				$event_name,
@@ -569,7 +577,7 @@ final class WooCommerceSource {
 					'order'                     => $order,
 					'user_id'                   => $customer_id,
 					'skip_session_consent'      => true,
-					'denied_consent_categories' => is_array( $denied_consent ) ? $denied_consent : null,
+					'denied_consent_categories' => $denied_consent,
 					'excluded'                  => false,
 				),
 				'' !== $idempotency_meta ? self::order_event_id( $order, $event_name, (int) ( $extra_properties['refund_id'] ?? 0 ) ) : ''
@@ -682,6 +690,27 @@ final class WooCommerceSource {
 			wp_salt( 'auth' ) . '|site:' . get_current_blog_id(),
 			'woocommerce:' . (int) $order->get_id() . ':' . $event_name . ':' . (int) $refund_id
 		);
+	}
+
+	/**
+	 * Denied consent categories for an order, failing closed with no snapshot.
+	 *
+	 * Orders that never went through checkout snapshotting (admin-created,
+	 * API, subscription renewal, imported, pre-plugin) have no consent
+	 * evidence. In Require/Cookieless mode missing metadata returns null so
+	 * EventBus and destinations fail closed; only Off mode tracks them.
+	 *
+	 * @param object $order WC_Order instance.
+	 * @return string[]|null
+	 */
+	private function snapshot_denied_categories( $order ) {
+		$denied = $order->get_meta( self::ORDER_DENIED_CONSENT_META );
+		// A legacy checkout tracking timestamp alone is not evidence of consent.
+		if ( ! is_array( $denied ) ) {
+			return null;
+		}
+
+		return $denied;
 	}
 
 	/**

@@ -182,6 +182,13 @@ final class WooCommerceSourceTest extends TestCase {
 			public $drop_write = false;
 
 			/**
+			 * Simulate a failing order property read.
+			 *
+			 * @var bool
+			 */
+			public $fail_total = false;
+
+			/**
 			 * Shared persisted metadata for independent instances.
 			 *
 			 * @var array|null
@@ -216,6 +223,9 @@ final class WooCommerceSourceTest extends TestCase {
 			}
 
 			public function get_total() {
+				if ( $this->fail_total ) {
+					throw new \RuntimeException( 'Synthetic order property failure' );
+				}
 				return $this->total;
 			}
 
@@ -233,6 +243,10 @@ final class WooCommerceSourceTest extends TestCase {
 
 			public function update_meta_data( $key, $value ) {
 				$this->meta[ $key ] = $value;
+			}
+
+			public function delete_meta_data( $key ) {
+				unset( $this->meta[ $key ] );
 			}
 
 			public function save() {
@@ -332,6 +346,7 @@ final class WooCommerceSourceTest extends TestCase {
 
 		$this->assertCount( 1, $events );
 		$this->assertSame( Schema::ORDER_COMPLETED, $events[0]->name() );
+		// The database claim is independent of order meta; one receipt write.
 		$this->assertSame( 1, $order->saves );
 		$this->assertNotSame( '', $order->get_meta( WooCommerceSource::ORDER_COMPLETED_TRACKED_META ) );
 	}
@@ -519,6 +534,10 @@ final class WooCommerceSourceTest extends TestCase {
 				$this->meta[ $key ] = $value;
 			}
 
+			public function delete_meta_data( $key ) {
+				unset( $this->meta[ $key ] );
+			}
+
 			public function save() {
 			}
 		};
@@ -639,6 +658,132 @@ final class WooCommerceSourceTest extends TestCase {
 		$source->on_order_completed( 701, $this->make_order( 701 ) );
 		$this->assertNotSame( $events[0]->id(), $events[4]->id() );
 	}
+
+	public function test_order_without_consent_snapshot_is_not_assumed_consented_in_require_mode() {
+		Functions\when( 'get_option' )->justReturn(
+			array(
+				'global' => array(
+					'consent_mode'   => Policy::CONSENT_REQUIRE,
+					'excluded_roles' => array(),
+					'respect_dnt'    => false,
+				),
+			)
+		);
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
+		Functions\when( 'wp_has_consent' )->justReturn( true );
+
+		// Admin/API/pre-plugin order: no checkout snapshot meta at all.
+		$order = $this->make_order( 601, 0, 60.00 );
+		Functions\when( 'wc_get_order' )->justReturn( $order );
+
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 601 );
+		$order->update_meta_data( WooCommerceSource::ORDER_CHECKOUT_TRACKED_META, '100' );
+		$source->on_order_completed( 601, $order );
+
+		$this->assertCount( 0, $events );
+		// Not marked tracked: a later retry (e.g. mode change) can still send.
+		$this->assertSame( '', $order->get_meta( WooCommerceSource::ORDER_COMPLETED_TRACKED_META ) );
+	}
+
+	public function test_denied_delivery_is_not_marked_tracked_and_can_retry() {
+		Functions\when( 'get_option' )->justReturn(
+			array(
+				'global' => array(
+					'consent_mode'   => Policy::CONSENT_REQUIRE,
+					'excluded_roles' => array(),
+					'respect_dnt'    => false,
+				),
+			)
+		);
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
+		Functions\when( 'wp_has_consent' )->justReturn( false );
+
+		$order = $this->make_order(
+			602,
+			0,
+			60.00,
+			array(
+				WooCommerceSource::ORDER_CONSENT_SNAPSHOT_META => '1',
+				WooCommerceSource::ORDER_DENIED_CONSENT_META   => array( ConsentCategory::STATISTICS ),
+			)
+		);
+		Functions\when( 'wc_get_order' )->justReturn( $order );
+
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 602 );
+		$this->assertCount( 0, $events );
+		$this->assertSame( '', $order->get_meta( WooCommerceSource::ORDER_COMPLETED_TRACKED_META ) );
+	}
+
+	public function test_fresh_pending_claim_blocks_duplicate_dispatch() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'wp_get_consent_type' )->justReturn( 'optin' );
+		Functions\when( 'wp_has_consent' )->justReturn( true );
+
+		$order = $this->make_order(
+			603,
+			0,
+			60.00,
+			array( WooCommerceSource::ORDER_COMPLETED_TRACKED_META => 'pending:' . time() )
+		);
+		Functions\when( 'wc_get_order' )->justReturn( $order );
+
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+
+		( new WooCommerceSource( $bus ) )->on_order_completed( 603 );
+		$this->assertCount( 0, $events );
+	}
+
+	public function test_stale_claim_retries_with_stable_occurrence_id() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$order = $this->make_order( 604, 0, 60.00, array( WooCommerceSource::ORDER_COMPLETED_TRACKED_META => 'pending:1' ) );
+		Functions\when( 'wc_get_order' )->justReturn( $order );
+		$bus    = new EventBus();
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 604 );
+		$this->assertSame( 0, $order->saves );
+		$events = array();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$source->on_order_completed( 604 );
+		$this->assertCount( 1, $events );
+		$first_id = $events[0]->id();
+		$order->delete_meta_data( WooCommerceSource::ORDER_COMPLETED_TRACKED_META );
+		$source->on_order_completed( 604 );
+		$this->assertSame( $first_id, $events[1]->id() );
+	}
+
+	public function test_preparation_failure_releases_pending_claim() {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		$order             = $this->make_order( 605 );
+		$order->fail_total = true;
+		Functions\when( 'wc_get_order' )->justReturn( $order );
+		$events = array();
+		$bus    = new EventBus();
+		$bus->subscribe( $this->make_collector( ConsentCategory::STATISTICS, $events ) );
+		$source = new WooCommerceSource( $bus );
+		$source->on_order_completed( 605 );
+		$this->assertCount( 0, $events );
+		$this->assertSame( '', $order->get_meta( WooCommerceSource::ORDER_COMPLETED_TRACKED_META ) );
+		$order->fail_total = false;
+		$source->on_order_completed( 605 );
+		$this->assertCount( 1, $events );
+	}
 	public function test_independent_stale_order_instances_do_not_duplicate_completed_delivery() {
 		Functions\when( 'get_option' )->justReturn( array() );
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
@@ -696,6 +841,7 @@ final class WooCommerceSourceTest extends TestCase {
 		$two->release();
 		$this->assertSame( array(), $db->rows );
 	}
+
 	public function test_a_failed_subscriber_can_retry_without_replaying_a_successful_subscriber() {
 		Functions\when( 'get_option' )->justReturn( array() );
 		Functions\when( 'is_user_logged_in' )->justReturn( false );
@@ -722,6 +868,7 @@ final class WooCommerceSourceTest extends TestCase {
 		$this->assertSame( 2, $attempts );
 		$this->assertCount( 1, $accepted );
 	}
+
 	public function test_claim_retries_insert_if_previous_owner_releases_during_expiry_check() {
 		$db    = $GLOBALS['wpdb'];
 		$first = OrderDeliveryClaim::acquire( 712, 'completed', $db );
